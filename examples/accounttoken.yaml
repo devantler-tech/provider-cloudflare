@@ -1,0 +1,39 @@
+---
+# Manages the account-owned API token velero-backups, found by its name. An
+# existing token of that name is adopted, never created again.
+#
+# Its definition (policies, IP conditions, dates) is private, so it is never
+# in the managed resource: the provider reads it from the key definition of
+# the Secret velero-backups-token-definition in the same namespace, which an
+# ExternalSecret should write from a secret store. The value is the JSON the
+# Cloudflare API takes:
+#
+#   {"policies": [{"effect": "allow",
+#                  "permission_groups": [{"id": "<permission group ID>"}],
+#                  "resources": {"<resource>": "*"}}],
+#    "condition": {"request_ip": {"in": ["<CIDR>"], "not_in": ["<CIDR>"]}},
+#    "not_before": "<RFC 3339 time>", "expires_on": "<RFC 3339 time>"}
+#
+# condition, not_before and expires_on are optional; what the definition
+# leaves out is not managed. Lists are compared in any order.
+#
+# Cloudflare shows a token's value only once, when it is created, so creating
+# one requires writeConnectionSecretToRef: the provider writes the value to
+# the key token of that Secret. An adopted token's value is never known.
+#
+# With Delete in the management policies, deleting this resource deletes the
+# token, which stops working at once.
+apiVersion: cloudflare.m.crossplane.io/v1alpha1
+kind: AccountToken
+metadata:
+  name: velero-backups
+  namespace: cloudflare-admin
+spec:
+  managementPolicies: ["Observe", "Create", "Update"]
+  forProvider:
+    name: velero-backups
+    definitionSecretRef:
+      name: velero-backups-token-definition
+      key: definition
+  writeConnectionSecretToRef:
+    name: velero-backups-token

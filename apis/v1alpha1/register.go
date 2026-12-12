@@ -62,10 +62,58 @@ var (
 	BotManagementGroupVersionKind = SchemeGroupVersion.WithKind(BotManagementKind)
 )
 
+// Zone type metadata.
+var (
+	ZoneKind             = reflect.TypeOf(Zone{}).Name()
+	ZoneGroupKind        = schema.GroupKind{Group: Group, Kind: ZoneKind}.String()
+	ZoneGroupVersionKind = SchemeGroupVersion.WithKind(ZoneKind)
+)
+
+// R2Bucket type metadata.
+var (
+	R2BucketKind             = reflect.TypeOf(R2Bucket{}).Name()
+	R2BucketGroupKind        = schema.GroupKind{Group: Group, Kind: R2BucketKind}.String()
+	R2BucketGroupVersionKind = SchemeGroupVersion.WithKind(R2BucketKind)
+)
+
+// R2BucketLock type metadata.
+var (
+	R2BucketLockKind             = reflect.TypeOf(R2BucketLock{}).Name()
+	R2BucketLockGroupKind        = schema.GroupKind{Group: Group, Kind: R2BucketLockKind}.String()
+	R2BucketLockGroupVersionKind = SchemeGroupVersion.WithKind(R2BucketLockKind)
+)
+
+// R2BucketLifecycle type metadata.
+var (
+	R2BucketLifecycleKind             = reflect.TypeOf(R2BucketLifecycle{}).Name()
+	R2BucketLifecycleGroupKind        = schema.GroupKind{Group: Group, Kind: R2BucketLifecycleKind}.String()
+	R2BucketLifecycleGroupVersionKind = SchemeGroupVersion.WithKind(R2BucketLifecycleKind)
+)
+
+// R2ManagedDomain type metadata.
+var (
+	R2ManagedDomainKind             = reflect.TypeOf(R2ManagedDomain{}).Name()
+	R2ManagedDomainGroupKind        = schema.GroupKind{Group: Group, Kind: R2ManagedDomainKind}.String()
+	R2ManagedDomainGroupVersionKind = SchemeGroupVersion.WithKind(R2ManagedDomainKind)
+)
+
+// AccountToken type metadata.
+var (
+	AccountTokenKind             = reflect.TypeOf(AccountToken{}).Name()
+	AccountTokenGroupKind        = schema.GroupKind{Group: Group, Kind: AccountTokenKind}.String()
+	AccountTokenGroupVersionKind = SchemeGroupVersion.WithKind(AccountTokenKind)
+)
+
 func init() {
 	SchemeBuilder.Register(&ProviderConfig{}, &ProviderConfigList{})
 	SchemeBuilder.Register(&ProviderConfigUsage{}, &ProviderConfigUsageList{})
 	SchemeBuilder.Register(&ClusterProviderConfig{}, &ClusterProviderConfigList{})
 	SchemeBuilder.Register(&ZoneSetting{}, &ZoneSettingList{})
 	SchemeBuilder.Register(&BotManagement{}, &BotManagementList{})
+	SchemeBuilder.Register(&Zone{}, &ZoneList{})
+	SchemeBuilder.Register(&R2Bucket{}, &R2BucketList{})
+	SchemeBuilder.Register(&R2BucketLock{}, &R2BucketLockList{})
+	SchemeBuilder.Register(&R2BucketLifecycle{}, &R2BucketLifecycleList{})
+	SchemeBuilder.Register(&R2ManagedDomain{}, &R2ManagedDomainList{})
+	SchemeBuilder.Register(&AccountToken{}, &AccountTokenList{})
 }

@@ -20,7 +20,7 @@ import (
 // error carries into conditions and events.
 const maxErrorMessageBytes = 200
 
-// redacted replaces a zone ID or the API token in an error message.
+// redacted replaces an ID or the API token in an error message.
 const redacted = "[redacted]"
 
 // cloudflareID matches a Cloudflare object ID, such as a zone ID: 32
@@ -29,7 +29,7 @@ var cloudflareID = regexp.MustCompile(`[0-9a-f]{32}`)
 
 // An APIError is an error response of the Cloudflare API. It carries only
 // what helps to act on it: never the request, its URL, its body or any
-// header, and never a zone ID.
+// header, and never an ID.
 type APIError struct {
 	StatusCode int
 	// Code is the first error code Cloudflare reports, such as 1003.
@@ -67,9 +67,11 @@ func hintFor(status int) string {
 	case http.StatusUnauthorized:
 		return "Cloudflare rejected the API token; check the Secret the provider config names"
 	case http.StatusForbidden:
-		return "the API token is not allowed to do this; it needs Zone Read, Zone Settings Edit and Bot Management Edit on the zone"
+		return "the API token is not allowed to do this; give it the permissions the provider's README lists for this kind"
 	case http.StatusNotFound:
-		return "the zone or setting does not exist"
+		return "the object does not exist"
+	case http.StatusConflict:
+		return "Cloudflare refused because of the object's current state"
 	case http.StatusTooManyRequests:
 		return "rate limited; the provider retries later"
 	}
@@ -121,18 +123,19 @@ func (e *AmbiguousZoneError) Error() string {
 }
 
 // wrap turns an error of the SDK into one that is safe to put into
-// conditions, events and logs: without the request URL, which holds the
-// zone ID, and without the zone ID or the API token anywhere in the message.
-func (c *Client) wrap(err error, zoneID string) error {
+// conditions, events and logs: without the request URL, which holds IDs, and
+// without the given IDs, any other Cloudflare ID or the API token anywhere in
+// the message.
+func (c *Client) wrap(err error, ids ...string) error {
 	if err == nil {
 		return nil
 	}
 	var sdkErr *sdk.Error
 	if errors.As(err, &sdkErr) {
-		return c.apiError(sdkErr, zoneID)
+		return c.apiError(sdkErr, ids...)
 	}
 	err = withoutPath(err)
-	if msg := c.redact(err.Error(), zoneID); msg != err.Error() {
+	if msg := c.redact(err.Error(), ids...); msg != err.Error() {
 		return errors.New(msg)
 	}
 	return err
@@ -140,7 +143,7 @@ func (c *Client) wrap(err error, zoneID string) error {
 
 // apiError keeps the safe parts of an SDK error. The SDK's own message
 // repeats the request URL and the whole response body.
-func (c *Client) apiError(e *sdk.Error, zoneID string) *APIError {
+func (c *Client) apiError(e *sdk.Error, ids ...string) *APIError {
 	out := &APIError{StatusCode: e.StatusCode}
 	if e.Response != nil {
 		out.StatusCode = e.Response.StatusCode
@@ -148,20 +151,22 @@ func (c *Client) apiError(e *sdk.Error, zoneID string) *APIError {
 	}
 	if len(e.Errors) > 0 {
 		out.Code = e.Errors[0].Code
-		out.Message = truncate(c.redact(e.Errors[0].Message, zoneID))
+		out.Message = truncate(c.redact(e.Errors[0].Message, ids...))
 	}
 	return out
 }
 
-// redact replaces the zone ID, any other Cloudflare ID and the API token in
+// redact replaces the given IDs, any other Cloudflare ID and the API token in
 // s. Cloudflare's messages can repeat the request path, such as "Could not
 // route to /client/v4/zones/<id>/...".
-func (c *Client) redact(s, zoneID string) string {
+func (c *Client) redact(s string, ids ...string) string {
 	if c.token != "" {
 		s = strings.ReplaceAll(s, c.token, redacted)
 	}
-	if zoneID != "" {
-		s = strings.ReplaceAll(s, zoneID, redacted)
+	for _, id := range ids {
+		if id != "" {
+			s = strings.ReplaceAll(s, id, redacted)
+		}
 	}
 	return cloudflareID.ReplaceAllString(s, redacted)
 }

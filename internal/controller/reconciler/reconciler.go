@@ -130,15 +130,20 @@ type Connector[T resource.ModernManaged] struct {
 	Settings cloudflare.Settings
 	// External builds the kind's external client from a Cloudflare client.
 	External func(c *cloudflare.Client) managed.TypedExternalClient[T]
+	// Deletes is whether deleting a managed resource of the kind deletes
+	// something in Cloudflare. The managed reconciler connects to a
+	// managed resource that is being deleted only when its management
+	// policies include Delete.
+	Deletes bool
 }
 
 // Connect resolves the managed resource's provider config to a Cloudflare
-// client. A managed resource that is being deleted gets a client that reads
-// no credentials and never calls Cloudflare: deleting one changes nothing in
-// Cloudflare, so it must finish even when its provider config, the Secret or
-// the token is already gone.
+// client. A managed resource of a kind whose deletion changes nothing in
+// Cloudflare gets, while it is being deleted, a client that reads no
+// credentials and never calls Cloudflare, so that its deletion finishes even
+// when its provider config, the Secret or the token is already gone.
 func (c *Connector[T]) Connect(ctx context.Context, mg T) (managed.TypedExternalClient[T], error) {
-	if meta.WasDeleted(mg) {
+	if meta.WasDeleted(mg) && !c.Deletes {
 		return deleting[T]{}, nil
 	}
 	cc, err := NewClient(ctx, c.Kube, c.Usage, c.Settings, mg)
@@ -176,12 +181,14 @@ func Setup(mgr ctrl.Manager, o controller.Options, k Kind) error {
 	opts := []managed.ReconcilerOption{
 		managed.WithLogger(o.Logger.WithValues("controller", name)),
 		managed.WithPollInterval(o.PollInterval),
-		// The external name is the setting ID or the zone name, which
-		// Create sets from the spec, never the resource name, so the
-		// default name-as-external-name initializer is replaced with none.
+		// The external name is a name the spec holds, such as the zone,
+		// setting, bucket or token name, which Create sets from the spec,
+		// never the resource name, so the default name-as-external-name
+		// initializer is replaced with none.
 		managed.WithInitializers(),
-		// A create whose answer was lost is safe to retry: Create only
-		// changes an object that always exists.
+		// A create whose answer was lost is safe to retry: Observe finds
+		// the object by the name in the spec, so a retry adopts what the
+		// lost create made instead of making a second one.
 		managed.WithDeterministicExternalName(true),
 		managed.WithRecorder(event.NewAPIRecorder(mgr.GetEventRecorderFor(name))), //nolint:staticcheck // Crossplane still uses the old events API, see https://github.com/crossplane/crossplane/issues/7152
 	}

@@ -1,0 +1,26 @@
+---
+# Manages the whole lock configuration of the R2 bucket backups: objects under
+# db/ cannot be overwritten or deleted for 30 days after upload. A lock rule
+# Cloudflare has that is not listed here is removed; rules: [] removes every
+# lock. Manage each bucket with at most one R2BucketLock.
+#
+# Every bucket has a lock configuration, so the provider adopts it as soon as
+# the bucket exists. With Delete in the management policies, deleting this
+# resource removes every lock rule.
+apiVersion: cloudflare.m.crossplane.io/v1alpha1
+kind: R2BucketLock
+metadata:
+  name: backups
+  namespace: cloudflare-admin
+spec:
+  managementPolicies: ["Observe", "Create", "Update"]
+  forProvider:
+    bucketName: backups
+    jurisdiction: eu
+    rules:
+      - id: keep-database-backups-30-days
+        enabled: true
+        prefix: db/
+        condition:
+          type: Age
+          maxAgeSeconds: 2592000

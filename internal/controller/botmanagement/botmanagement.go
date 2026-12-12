@@ -8,7 +8,6 @@ package botmanagement
 
 import (
 	"context"
-	"slices"
 	"strings"
 
 	"github.com/crossplane/crossplane-runtime/v2/pkg/controller"
@@ -206,15 +205,7 @@ func drift(p v1alpha1.BotManagementParameters, f cloudflare.BotManagementFields)
 func lateInitialize(p *v1alpha1.BotManagementParameters, f cloudflare.BotManagementFields) bool {
 	filled := reconciler.Fill(&p.FightMode, f.FightMode)
 	filled = reconciler.Fill(&p.EnableJS, f.EnableJS) || filled
-	filled = reconciler.Fill(&p.CrawlerProtection, oneOf(f.CrawlerProtection, crawlerProtections)) || filled
-	filled = reconciler.Fill(&p.AIBotsProtection, oneOf(f.AIBotsProtection, aiBotsProtections)) || filled
-	return reconciler.Fill(&p.AITraining, oneOf(f.AITraining, aiTrainings)) || filled
-}
-
-// oneOf returns v when it is one of the allowed values, else nil.
-func oneOf(v *string, allowed []string) *string {
-	if v == nil || !slices.Contains(allowed, *v) {
-		return nil
-	}
-	return v
+	filled = reconciler.Fill(&p.CrawlerProtection, reconciler.OneOf(f.CrawlerProtection, crawlerProtections)) || filled
+	filled = reconciler.Fill(&p.AIBotsProtection, reconciler.OneOf(f.AIBotsProtection, aiBotsProtections)) || filled
+	return reconciler.Fill(&p.AITraining, reconciler.OneOf(f.AITraining, aiTrainings)) || filled
 }

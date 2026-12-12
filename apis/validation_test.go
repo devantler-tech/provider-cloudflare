@@ -6,6 +6,7 @@ package apis_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"io/fs"
@@ -19,8 +20,10 @@ import (
 	structuralschema "k8s.io/apiextensions-apiserver/pkg/apiserver/schema"
 	"k8s.io/apiextensions-apiserver/pkg/apiserver/schema/cel"
 	"k8s.io/apiextensions-apiserver/pkg/apiserver/schema/defaulting"
+	"k8s.io/apiextensions-apiserver/pkg/apiserver/schema/listtype"
 	"k8s.io/apiextensions-apiserver/pkg/apiserver/schema/pruning"
 	"k8s.io/apiextensions-apiserver/pkg/apiserver/validation"
+	utiljson "k8s.io/apimachinery/pkg/util/json"
 	"k8s.io/apimachinery/pkg/util/validation/field"
 	utilyaml "k8s.io/apimachinery/pkg/util/yaml"
 	celconfig "k8s.io/apiserver/pkg/apis/cel"
@@ -84,6 +87,8 @@ func loadCRDs(t *testing.T) map[string]*crd {
 }
 
 // validate returns every reason the API server would reject obj on create.
+// obj must hold integers as int64, as the API server decodes them: see
+// decode.
 func (c *crd) validate(obj map[string]any) field.ErrorList {
 	return c.validateUpdate(obj, nil)
 }
@@ -98,6 +103,7 @@ func (c *crd) validateUpdate(obj, old map[string]any) field.ErrorList {
 		errs = append(errs, field.Invalid(field.NewPath(p), nil, "unknown field"))
 	}
 	errs = append(errs, validation.ValidateCustomResource(nil, obj, c.schema)...)
+	errs = append(errs, listtype.ValidateListSetsAndMaps(nil, c.structural, obj)...)
 	var oldObj any
 	if old != nil {
 		defaulting.Default(old, c.structural)
@@ -118,18 +124,33 @@ func documents(t *testing.T, path string) []map[string]any {
 	var out []map[string]any
 	dec := utilyaml.NewYAMLOrJSONDecoder(f, 4096)
 	for {
-		doc := map[string]any{}
-		err := dec.Decode(&doc)
+		var raw json.RawMessage
+		err := dec.Decode(&raw)
 		if errors.Is(err, io.EOF) {
 			return out
 		}
 		if err != nil {
 			t.Fatalf("%s: %v", path, err)
 		}
+		doc := decode(t, raw)
 		if len(doc) > 0 {
 			out = append(out, doc)
 		}
 	}
+}
+
+// decode decodes a JSON object as the API server does: integers become
+// int64, which the CEL rules on integer fields need, not float64.
+func decode(t *testing.T, raw []byte) map[string]any {
+	t.Helper()
+	obj := map[string]any{}
+	if string(raw) == "null" {
+		return obj
+	}
+	if err := utiljson.Unmarshal(raw, &obj); err != nil {
+		t.Fatal(err)
+	}
+	return obj
 }
 
 func key(obj map[string]any) string {
@@ -177,10 +198,11 @@ func TestExamples(t *testing.T) {
 // metadata.
 func manifest(t *testing.T, m string) map[string]any {
 	t.Helper()
-	obj := map[string]any{}
-	if err := yaml.Unmarshal([]byte(m), &obj); err != nil {
+	raw, err := yaml.YAMLToJSON([]byte(m))
+	if err != nil {
 		t.Fatal(err)
 	}
+	obj := decode(t, raw)
 	obj["apiVersion"] = group + "/v1alpha1"
 	if _, ok := obj["metadata"]; !ok {
 		obj["metadata"] = map[string]any{"name": "example", "namespace": "cloudflare-admin"}
@@ -276,6 +298,113 @@ func TestValidation(t *testing.T) {
 			wantErr:  "unknown field",
 		},
 
+		"Zone": {
+			manifest: `{kind: Zone, spec: {forProvider: {name: example.com}}}`,
+		},
+		"ZoneWithType": {
+			manifest: `{kind: Zone, spec: {forProvider: {name: example.com, type: partial}}}`,
+		},
+		"ZoneInternalType": {
+			manifest: `{kind: Zone, spec: {forProvider: {name: example.com, type: internal}}}`,
+			wantErr:  unsupported,
+		},
+		"ZoneID": {
+			manifest: `{kind: Zone, spec: {forProvider: {name: 023e105f4ecef8ad9ca31a8372d0c353}}}`,
+			wantErr:  "spec.forProvider.name in body should match",
+		},
+
+		"R2Bucket": {
+			manifest: `{kind: R2Bucket, spec: {forProvider: {name: backups}}}`,
+		},
+		"R2BucketFull": {
+			manifest: `{kind: R2Bucket, spec: {forProvider: {name: backups, jurisdiction: eu, locationHint: weur, storageClass: InfrequentAccess}}}`,
+		},
+		"R2BucketUppercase": {
+			manifest: `{kind: R2Bucket, spec: {forProvider: {name: Backups}}}`,
+			wantErr:  "spec.forProvider.name in body should match",
+		},
+		"R2BucketShortName": {
+			manifest: `{kind: R2Bucket, spec: {forProvider: {name: ab}}}`,
+			wantErr:  "spec.forProvider.name: Invalid value",
+		},
+		"R2BucketBadJurisdiction": {
+			manifest: `{kind: R2Bucket, spec: {forProvider: {name: backups, jurisdiction: us}}}`,
+			wantErr:  unsupported,
+		},
+		"R2BucketBadStorageClass": {
+			manifest: `{kind: R2Bucket, spec: {forProvider: {name: backups, storageClass: Glacier}}}`,
+			wantErr:  unsupported,
+		},
+
+		"R2BucketLock": {
+			manifest: `{kind: R2BucketLock, spec: {forProvider: {bucketName: backups, rules: [` +
+				`{id: a, enabled: true, condition: {type: Age, maxAgeSeconds: 86400}}, ` +
+				`{id: b, enabled: true, prefix: db/, condition: {type: Date, date: "2030-01-01T00:00:00Z"}}, ` +
+				`{id: c, enabled: false, condition: {type: Indefinite}}]}}}`,
+		},
+		"R2BucketLockNoRules": {
+			manifest: `{kind: R2BucketLock, spec: {forProvider: {bucketName: backups, rules: []}}}`,
+		},
+		"R2BucketLockRulesUnset": {
+			manifest: `{kind: R2BucketLock, spec: {forProvider: {bucketName: backups}}}`,
+			wantErr:  "spec.forProvider.rules: Required value",
+		},
+		"R2BucketLockAgeWithoutMaxAge": {
+			manifest: `{kind: R2BucketLock, spec: {forProvider: {bucketName: backups, rules: [{id: a, enabled: true, condition: {type: Age}}]}}}`,
+			wantErr:  "maxAgeSeconds is set when, and only when, type is Age",
+		},
+		"R2BucketLockIndefiniteWithDate": {
+			manifest: `{kind: R2BucketLock, spec: {forProvider: {bucketName: backups, rules: [{id: a, enabled: true, condition: {type: Indefinite, date: "2030-01-01T00:00:00Z"}}]}}}`,
+			wantErr:  "date is set when, and only when, type is Date",
+		},
+		"R2BucketLockDuplicateIDs": {
+			manifest: `{kind: R2BucketLock, spec: {forProvider: {bucketName: backups, rules: [{id: a, enabled: true, condition: {type: Indefinite}}, {id: a, enabled: false, condition: {type: Indefinite}}]}}}`,
+			wantErr:  "Duplicate value",
+		},
+
+		"R2BucketLifecycle": {
+			manifest: `{kind: R2BucketLifecycle, spec: {forProvider: {bucketName: backups, rules: [{id: a, enabled: true, conditions: {prefix: logs/}, ` +
+				`abortMultipartUploadsTransition: {condition: {type: Age, maxAge: 604800}}, ` +
+				`deleteObjectsTransition: {condition: {type: Date, date: "2030-01-01T00:00:00Z"}}, ` +
+				`storageClassTransitions: [{condition: {type: Age, maxAge: 86400}, storageClass: InfrequentAccess}]}]}}}`,
+		},
+		"R2BucketLifecycleAbortOnDate": {
+			manifest: `{kind: R2BucketLifecycle, spec: {forProvider: {bucketName: backups, rules: [{id: a, enabled: true, abortMultipartUploadsTransition: {condition: {type: Date, date: "2030-01-01T00:00:00Z"}}}]}}}`,
+			wantErr:  "an abortMultipartUploadsTransition condition must be of type Age",
+		},
+		"R2BucketLifecycleAgeWithDate": {
+			manifest: `{kind: R2BucketLifecycle, spec: {forProvider: {bucketName: backups, rules: [{id: a, enabled: true, deleteObjectsTransition: {condition: {type: Age, maxAge: 1, date: "2030-01-01T00:00:00Z"}}}]}}}`,
+			wantErr:  "type Age takes maxAge only, and type Date takes date only",
+		},
+		"R2BucketLifecycleStandardTransition": {
+			manifest: `{kind: R2BucketLifecycle, spec: {forProvider: {bucketName: backups, rules: [{id: a, enabled: true, storageClassTransitions: [{condition: {type: Age, maxAge: 1}, storageClass: Standard}]}]}}}`,
+			wantErr:  unsupported,
+		},
+
+		"R2ManagedDomain": {
+			manifest: `{kind: R2ManagedDomain, spec: {forProvider: {bucketName: backups, jurisdiction: eu, enabled: false}}}`,
+		},
+		"R2ManagedDomainWithoutEnabled": {
+			manifest: `{kind: R2ManagedDomain, spec: {forProvider: {bucketName: backups}}}`,
+			wantErr:  "spec.forProvider.enabled: Required value",
+		},
+
+		"AccountToken": {
+			manifest: `{kind: AccountToken, spec: {forProvider: {name: velero, definitionSecretRef: {name: velero-token-definition, key: definition}}, writeConnectionSecretToRef: {name: velero-token}}}`,
+		},
+		"AccountTokenWithoutDefinition": {
+			manifest: `{kind: AccountToken, spec: {forProvider: {name: velero}}}`,
+			wantErr:  "spec.forProvider.definitionSecretRef: Required value",
+		},
+		"AccountTokenDefinitionInline": {
+			manifest: `{kind: AccountToken, spec: {forProvider: {name: velero, definitionSecretRef: {name: d, key: k}, policies: []}}}`,
+			wantErr:  "unknown field",
+		},
+		"AccountTokenSecretInOtherNamespace": {
+			manifest: `{kind: AccountToken, spec: {forProvider: {name: velero, definitionSecretRef: {name: d, namespace: other, key: k}}}}`,
+			wantErr:  "unknown field",
+		},
+
 		"ProviderConfig": {
 			manifest: pc + `{name: cloudflare, key: token}}}}`,
 		},
@@ -361,6 +490,52 @@ func TestTransitionRules(t *testing.T) {
 			old:     `{kind: BotManagement, spec: {forProvider: {zoneName: example.com}}}`,
 			new:     `{kind: BotManagement, spec: {forProvider: {zoneName: example.org}}}`,
 			wantErr: "spec.forProvider.zoneName is immutable",
+		},
+		"ZoneTypeChanged": {
+			old: `{kind: Zone, spec: {forProvider: {name: example.com, type: full}}}`,
+			new: `{kind: Zone, spec: {forProvider: {name: example.com, type: partial}}}`,
+		},
+		"ZoneNameChanged": {
+			old:     `{kind: Zone, spec: {forProvider: {name: example.com}}}`,
+			new:     `{kind: Zone, spec: {forProvider: {name: example.org}}}`,
+			wantErr: "spec.forProvider.name is immutable",
+		},
+		"R2BucketStorageClassChanged": {
+			old: `{kind: R2Bucket, spec: {forProvider: {name: backups, jurisdiction: eu, storageClass: Standard}}}`,
+			new: `{kind: R2Bucket, spec: {forProvider: {name: backups, jurisdiction: eu, storageClass: InfrequentAccess}}}`,
+		},
+		"R2BucketNameChanged": {
+			old:     `{kind: R2Bucket, spec: {forProvider: {name: backups}}}`,
+			new:     `{kind: R2Bucket, spec: {forProvider: {name: archive}}}`,
+			wantErr: "spec.forProvider.name is immutable",
+		},
+		"R2BucketJurisdictionChanged": {
+			old:     `{kind: R2Bucket, spec: {forProvider: {name: backups, jurisdiction: default}}}`,
+			new:     `{kind: R2Bucket, spec: {forProvider: {name: backups, jurisdiction: eu}}}`,
+			wantErr: "spec.forProvider.jurisdiction is immutable",
+		},
+		"R2BucketLockBucketChanged": {
+			old:     `{kind: R2BucketLock, spec: {forProvider: {bucketName: backups, rules: []}}}`,
+			new:     `{kind: R2BucketLock, spec: {forProvider: {bucketName: archive, rules: []}}}`,
+			wantErr: "spec.forProvider.bucketName is immutable",
+		},
+		"R2BucketLifecycleJurisdictionChanged": {
+			old:     `{kind: R2BucketLifecycle, spec: {forProvider: {bucketName: backups, jurisdiction: eu, rules: []}}}`,
+			new:     `{kind: R2BucketLifecycle, spec: {forProvider: {bucketName: backups, jurisdiction: fedramp, rules: []}}}`,
+			wantErr: "spec.forProvider.jurisdiction is immutable",
+		},
+		"R2ManagedDomainEnabledChanged": {
+			old: `{kind: R2ManagedDomain, spec: {forProvider: {bucketName: backups, enabled: true}}}`,
+			new: `{kind: R2ManagedDomain, spec: {forProvider: {bucketName: backups, enabled: false}}}`,
+		},
+		"AccountTokenDefinitionChanged": {
+			old: `{kind: AccountToken, spec: {forProvider: {name: velero, definitionSecretRef: {name: a, key: k}}}}`,
+			new: `{kind: AccountToken, spec: {forProvider: {name: velero, definitionSecretRef: {name: b, key: k}}}}`,
+		},
+		"AccountTokenNameChanged": {
+			old:     `{kind: AccountToken, spec: {forProvider: {name: velero, definitionSecretRef: {name: a, key: k}}}}`,
+			new:     `{kind: AccountToken, spec: {forProvider: {name: loki, definitionSecretRef: {name: a, key: k}}}}`,
+			wantErr: "spec.forProvider.name is immutable",
 		},
 	}
 	for name, tc := range cases {

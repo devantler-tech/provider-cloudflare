@@ -3,8 +3,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // Package v1alpha1 contains the v1alpha1 resources of the Cloudflare provider:
-// the ProviderConfig and ClusterProviderConfig, and the namespaced
-// ZoneSetting and BotManagement managed resources.
+// the ProviderConfig and ClusterProviderConfig, and the namespaced managed
+// resources ZoneSetting, BotManagement, Zone, R2Bucket, R2BucketLock,
+// R2BucketLifecycle, R2ManagedDomain and AccountToken.
 // +kubebuilder:object:generate=true
 // +groupName=cloudflare.m.crossplane.io
 // +versionName=v1alpha1

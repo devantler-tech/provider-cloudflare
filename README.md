@@ -1,23 +1,31 @@
 # provider-cloudflare
 
-`provider-cloudflare` lets you manage the settings and the bot management configuration of your
-[Cloudflare](https://www.cloudflare.com) zones as Kubernetes resources. It is for people who already
-run [Crossplane](https://crossplane.io/), a Kubernetes add-on that keeps external systems in line
-with resources you declare, and who want those zone settings configured from Git instead of by hand
-in the Cloudflare dashboard or with OpenTofu.
+`provider-cloudflare` lets you manage your [Cloudflare](https://www.cloudflare.com) zones, their
+settings and bot management configuration, your R2 buckets, and account-owned API tokens as
+Kubernetes resources. It is for people who already run [Crossplane](https://crossplane.io/), a
+Kubernetes add-on that keeps external systems in line with resources you declare, and who want that
+configuration in Git instead of set by hand in the Cloudflare dashboard or with OpenTofu.
 
 It is a native Crossplane *provider*, the plug-in that teaches Crossplane one external system. It
 talks to the Cloudflare API through the official Go SDK
 ([`cloudflare-go`](https://github.com/cloudflare/cloudflare-go)) with an API token from a Secret.
-You name zones by their domain, such as `example.com`; the provider looks up the zone ID itself, so
-no zone ID is ever written down, and it never puts one in a status, an event or an error.
+You name everything by its name: zones by their domain, such as `example.com`, buckets and tokens by
+their names. The provider looks up the IDs itself, so no zone, account or token ID is ever written
+down, and it never puts one in a status, an event or an error. Objects that already exist are
+adopted, never created a second time.
 
-| Kind            | Manages                                                                                |
-|-----------------|----------------------------------------------------------------------------------------|
-| `ZoneSetting`   | one setting of a zone, such as `email_obfuscation` or `nel`                            |
-| `BotManagement` | a zone's bot management: Bot Fight Mode, JavaScript detections and the AI bot controls |
+| Kind                | Manages                                                                                |
+|---------------------|----------------------------------------------------------------------------------------|
+| `Zone`              | a zone: its existence and its type                                                     |
+| `ZoneSetting`       | one setting of a zone, such as `email_obfuscation` or `nel`                            |
+| `BotManagement`     | a zone's bot management: Bot Fight Mode, JavaScript detections and the AI bot controls |
+| `R2Bucket`          | an R2 bucket: its existence, jurisdiction and default storage class                    |
+| `R2BucketLock`      | the lock rules of an R2 bucket                                                         |
+| `R2BucketLifecycle` | the lifecycle rules of an R2 bucket                                                    |
+| `R2ManagedDomain`   | whether an R2 bucket is public at its managed `r2.dev` domain                          |
+| `AccountToken`      | an account-owned API token, whose private definition comes from a Secret               |
 
-Both are namespaced, in the API group `cloudflare.m.crossplane.io/v1alpha1`.
+All are namespaced, in the API group `cloudflare.m.crossplane.io/v1alpha1`.
 
 ## Install
 
@@ -52,14 +60,25 @@ spec:
 
 ### 1. An API token
 
-Create an API token in the Cloudflare dashboard (My Profile > API Tokens > Create Token, custom
-token), limited to the zones the provider manages, with these permissions:
+Create an API token in the Cloudflare dashboard, custom, with the permissions of the kinds you use.
+It may be an account API token (Manage Account > API Tokens) or a user token (My Profile > API
+Tokens):
 
-| Permission                   | Needed for             |
-|------------------------------|------------------------|
-| Zone > Zone > Read           | finding a zone by name |
-| Zone > Zone Settings > Edit  | `ZoneSetting`          |
-| Zone > Bot Management > Edit | `BotManagement`        |
+| Permission                          | Needed for                                                                    |
+|-------------------------------------|-------------------------------------------------------------------------------|
+| Zone > Zone > Read                  | finding a zone by name: `Zone`, `ZoneSetting`, `BotManagement`                |
+| Zone > Zone > Edit                  | creating or deleting a zone, or changing its type: `Zone`                     |
+| Zone > Zone Settings > Edit         | `ZoneSetting`                                                                 |
+| Zone > Bot Management > Edit        | `BotManagement`                                                               |
+| Account > Account Settings > Read   | finding the token's account: creating a `Zone`, every R2 kind, `AccountToken` |
+| Account > Workers R2 Storage > Edit | `R2Bucket`, `R2BucketLock`, `R2BucketLifecycle`, `R2ManagedDomain`            |
+| Account > Account API Tokens > Edit | `AccountToken`                                                                |
+
+Resources that only observe (`spec.managementPolicies: [Observe]`) need only the Read permission of
+the same item, such as Workers R2 Storage > Read. To create a zone, the token needs Zone > Zone >
+Edit on all zones of the account, because a zone that does not exist yet cannot be selected. Buckets,
+new zones and account tokens belong to the one account the token can see; a token that can see
+several accounts is refused for them.
 
 The provider reads the token from a Secret; the value of the key is the token itself. Keep the real
 token out of Git, for example with SOPS or an external secret store. It never appears in the
@@ -68,9 +87,10 @@ provider's logs, conditions or events.
 ### 2. A ClusterProviderConfig or a ProviderConfig
 
 Managed resources use the `ClusterProviderConfig` named `default` unless they set
-`spec.providerConfigRef`. Whoever can create a managed resource of this provider can change every zone
-the token may edit, so a `ClusterProviderConfig` lists the namespaces whose resources may use it in
-`spec.allowedNamespaces`, and the provider refuses every other namespace before it reads the token.
+`spec.providerConfigRef`. Whoever can create a managed resource of this provider can change everything
+the token may change, and can mint new tokens with an `AccountToken`, so a `ClusterProviderConfig`
+lists the namespaces whose resources may use it in `spec.allowedNamespaces`, and the provider refuses
+every other namespace before it reads the token.
 List only namespaces that platform admins alone can write to. See
 [`examples/providerconfig/clusterproviderconfig.yaml`](examples/providerconfig/clusterproviderconfig.yaml)
 and [`secret.yaml`](examples/providerconfig/secret.yaml).
@@ -90,16 +110,34 @@ kubectl create namespace cloudflare-admin
 
 Then start from the examples:
 
+- [`zone.yaml`](examples/zone.yaml) — adopt, or create, the zone `example.com`.
 - [`zonesetting-email-obfuscation.yaml`](examples/zonesetting-email-obfuscation.yaml) — turn off
   Email Address Obfuscation (a string value).
 - [`zonesetting-nel.yaml`](examples/zonesetting-nel.yaml) — turn off Network Error Logging (an object
   value).
 - [`botmanagement.yaml`](examples/botmanagement.yaml) — turn off Bot Fight Mode, the JavaScript
   detections, the AI Labyrinth, AI bot blocking and the AI training policy.
+- [`r2bucket.yaml`](examples/r2bucket.yaml) — an R2 bucket in the EU jurisdiction.
+- [`r2bucketlock.yaml`](examples/r2bucketlock.yaml) — keep database backups for 30 days.
+- [`r2bucketlifecycle.yaml`](examples/r2bucketlifecycle.yaml) — abort stale uploads, then move and
+  expire old logs.
+- [`r2manageddomain.yaml`](examples/r2manageddomain.yaml) — keep a bucket off its `r2.dev` domain.
+- [`accounttoken.yaml`](examples/accounttoken.yaml) — an account API token whose definition comes
+  from a Secret.
 
-`spec.forProvider.zoneName` must match exactly one zone the token can see; none or several is an
-error that names the zone, until you fix the name or the token. `zoneName` and `settingId` cannot
-change once set.
+Every kind finds its object in Cloudflare by name, and the name cannot change once set: a zone's
+`name` or `zoneName`, a bucket's `name` or `bucketName` with its `jurisdiction`, a token's `name`.
+The name must match exactly one object the token can see; several is an error that names the object,
+until you fix the name or the token. An object that already exists is adopted, never created again,
+so a resource can start with `spec.managementPolicies: [Observe]` and take over the object later.
+
+### Zone
+
+`name` is the zone's domain. `type` is `full`, `partial` or `secondary`. Left unset, it is not
+managed: a new zone is created as `full`, and with the default management policies (`*`) the live
+type is copied into the spec once (late initialization). Cloudflare lets only some plans change the
+type of an existing zone; a refusal shows in the resource's conditions. `Create` adds the zone to the
+token's account. `status.atProvider` shows the zone's `status`, `type` and `nameServers`.
 
 ### ZoneSetting
 
@@ -132,28 +170,96 @@ With the default management policies (`*`) the provider copies the live value of
 unset into the spec once (late initialization), and manages it from then on. To leave unset fields
 alone for good, set `spec.managementPolicies` to `[Observe, Create, Update, Delete]`.
 
+### R2Bucket
+
+`name` is the bucket's name and `jurisdiction` is `default`, `eu` or `fedramp` (default `default`);
+neither can change. `locationHint` (`apac`, `eeur`, `enam`, `weur`, `wnam` or `oc`) is only used to
+create the bucket and is never compared. `storageClass` (`Standard` or `InfrequentAccess`) is the
+default storage class of new objects and can change; left unset, it is not managed and is late
+initialized like a zone's type. `status.atProvider` shows the bucket's `location`, `storageClass`
+and `creationDate`.
+
+### R2BucketLock, R2BucketLifecycle and R2ManagedDomain
+
+These name their bucket by `bucketName` and `jurisdiction`, and each manages the whole of one
+configuration of it, so manage each bucket with at most one of each. Every bucket has these
+configurations, so they exist as soon as the bucket does; `Create` only runs, and fails, while the
+bucket is missing.
+
+- `R2BucketLock` sets the bucket's lock `rules`. Each has a unique `id`, `enabled`, an optional
+  `prefix`, and a `condition`: `{type: Age, maxAgeSeconds: …}`, `{type: Date, date: …}` or
+  `{type: Indefinite}`. Objects a rule matches cannot be overwritten or deleted while it holds.
+- `R2BucketLifecycle` sets the bucket's lifecycle `rules`. Each has a unique `id`, `enabled`,
+  `conditions.prefix`, and any of `abortMultipartUploadsTransition`, `deleteObjectsTransition` and
+  `storageClassTransitions`, each with a `condition` of `{type: Age, maxAge: …}` (seconds) or
+  `{type: Date, date: …}`; aborting uploads takes only `Age`, and a storage class transition names
+  its `storageClass`, `InfrequentAccess`. Cloudflare gives new buckets a rule that aborts multipart
+  uploads after 7 days; list it to keep it.
+- `R2ManagedDomain` sets `enabled`: whether every object of the bucket is publicly readable at its
+  managed `r2.dev` domain. The status shows only `enabled`, never the domain.
+
+Rules are compared in any order, and Cloudflare's rules that the spec does not list are removed;
+`rules: []` removes them all. `status.atProvider.ruleIds` lists the IDs of the live rules.
+
+### AccountToken
+
+An account API token, found by its `name`. Its definition — the policies, with their permission group
+IDs and resources, the IP conditions and the dates — is private, so it is never in the managed
+resource, its status, its events or its errors: the provider reads it from the key
+`definitionSecretRef.key` of the Secret `definitionSecretRef.name` in the resource's namespace, which
+should come from a secret store, for example through an ExternalSecret. The value is the JSON that
+the Cloudflare API takes; see [`accounttoken.yaml`](examples/accounttoken.yaml). `condition`,
+`not_before` and `expires_on` are optional, and what the definition leaves out is not managed.
+Policies, permission groups and IP ranges are compared in any order, resources as JSON values. An
+error about the Secret names the Secret and the key, never its content.
+
+Cloudflare shows a token's value only once, when it is created. The provider writes it to the key
+`token` of the Secret that `spec.writeConnectionSecretToRef` names, and refuses to create a token
+without one. An adopted token's value is never known: to get a new value, delete the token in
+Cloudflare and let the provider create it again. `Update` changes the definition only, never the
+token's name or its active or disabled status. `status.atProvider` shows the token's `status` and
+its dates. Cloudflare's token list leaves out expired tokens, so the provider cannot see one: it
+creates a new token of the same name if Create is allowed, and otherwise reports that none exists.
+
 ### External names
 
-A zone always has every setting and a bot management configuration, so nothing is created:
-`Create` sets the values and records the external name (`crossplane.io/external-name`), which is the
-setting ID for a `ZoneSetting` and the zone name for a `BotManagement`. An annotation with any other
-value is an error. To only observe, with `spec.managementPolicies: [Observe]`, set the annotation to
-that value yourself.
+Every kind's external name (`crossplane.io/external-name`) is the name in its spec: the setting ID
+for a `ZoneSetting`, the zone name for a `Zone` and a `BotManagement`, the bucket name for the R2
+kinds, and the token name for an `AccountToken`. `Create` records it; an annotation with any other
+value is an error. The provider finds the object by the spec, never by the annotation.
 
 ## Deleting
 
-Cloudflare has no API to delete or reset a zone setting or a bot management configuration, so
-deleting a resource changes nothing in Cloudflare: the setting or configuration keeps its last
-values, and the provider just stops managing it. Deletion never waits on Cloudflare, so it completes
-even when the zone or the token is gone. To restore a default, set it explicitly before you delete the
-resource.
+What deleting a resource does in Cloudflare depends on the kind, and happens only when
+`spec.managementPolicies` include `Delete` (the default `*` does):
+
+| Kind                | Deleting the resource                                                     |
+|---------------------|---------------------------------------------------------------------------|
+| `Zone`              | deletes the zone and everything in it                                     |
+| `ZoneSetting`       | changes nothing: the setting keeps its last value                         |
+| `BotManagement`     | changes nothing: the configuration keeps its last values                  |
+| `R2Bucket`          | deletes the bucket; Cloudflare refuses while it holds objects             |
+| `R2BucketLock`      | removes every lock rule                                                   |
+| `R2BucketLifecycle` | removes every lifecycle rule                                              |
+| `R2ManagedDomain`   | turns public access at the `r2.dev` domain off                            |
+| `AccountToken`      | deletes the token, which stops working at once                            |
+
+Cloudflare has no API to delete or reset a zone setting or a bot management configuration, so those
+two never wait on Cloudflare and finish even when the zone or the token is gone; to restore a
+default, set it explicitly before you delete the resource. The other kinds wait until Cloudflare has
+done it, and retry with the reason in the resource's conditions if it refuses. Without `Delete` in
+the management policies, deleting any resource changes nothing in Cloudflare.
 
 ## Operate
 
-The provider polls each resource every 5 minutes by default (`--poll`); observing one costs two
-requests, one to find the zone by name and one to read the setting or configuration, and a change
-costs three more: two to read the live state again right before writing it, and the write. The
-provider logs no token, zone ID, request URL or body, and puts none in conditions or events.
+The provider polls each resource every 5 minutes by default (`--poll`). Observing a `Zone` costs one
+request, to find it by name; a `ZoneSetting` or a `BotManagement` costs that one plus one to read the
+setting or configuration. Observing an R2 kind costs one request to find the token's account and one
+to read the bucket or its configuration; an `AccountToken` costs one to find the account and one per
+50 account tokens, plus a read of its Secret from Kubernetes. A `ZoneSetting` or `BotManagement`
+change costs three more requests (it reads the live state again right before writing it); creating a
+zone costs two (it finds the account first), and every other change one. The provider logs no token,
+token value, zone, account or token ID, request URL or body, and puts none in conditions or events.
 
 ## Contribute
 

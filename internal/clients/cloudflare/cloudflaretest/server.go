@@ -3,18 +3,22 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // Package cloudflaretest is an in-memory fake of the parts of the Cloudflare
-// API that the provider uses, for tests: the zone list with its name filter
-// and page pagination, GET and PATCH of a zone setting, and GET and PUT of a
-// zone's bot management configuration. Every response uses Cloudflare's
-// envelope ({success, errors, messages, result}) and every request needs the
-// fake's API token as a bearer token.
+// API that the provider uses, for tests: the account list; the zone list with
+// its name filter and page pagination, and creating, changing the type of and
+// deleting a zone; GET and PATCH of a zone setting; GET and PUT of a zone's
+// bot management configuration; R2 buckets with their lock, lifecycle and
+// managed domain configuration; and account-owned API tokens. Every response
+// uses Cloudflare's envelope ({success, errors, messages, result}) and every
+// request needs the fake's API token as a bearer token.
 //
 // Where Cloudflare does not document a behaviour, the fake takes the one that
 // would hurt the provider most, so that the tests prove the provider copes
 // with it: a PATCH of an object setting replaces the whole object, a PUT of
 // bot management replaces the whole configuration, and a PUT that carries a
-// read-only field is refused. An unknown zone ID is refused with a message
-// that repeats the request path, as Cloudflare's "Could not route" errors do.
+// read-only field is refused. An unknown zone or account ID is refused with a
+// message that repeats the request path, as Cloudflare's "Could not route"
+// errors do. Lists come back in another order than they were written, and a
+// token comes back with the fields Cloudflare adds to its policies.
 package cloudflaretest
 
 import (
@@ -42,6 +46,9 @@ const (
 
 	// RayID is the CF-Ray header of every response.
 	RayID = "8f0a1b2c3d4e5f60-AMS"
+
+	// AccountID is the ID of the account the fake's token sees.
+	AccountID = "0000000000000000000000000000acc1"
 )
 
 // readOnlyBotManagementFields are refused in a PUT of bot management.
@@ -55,6 +62,7 @@ type Request struct {
 	// Body is the raw request body.
 	Body          string
 	Authorization string
+	Header        http.Header
 }
 
 // A Setting of a zone.
@@ -66,9 +74,12 @@ type Setting struct {
 
 // A Zone held by the fake.
 type Zone struct {
-	ID       string
-	Name     string
-	Settings map[string]*Setting
+	ID          string
+	Name        string
+	Status      string
+	Type        string
+	NameServers []string
+	Settings    map[string]*Setting
 	// BotManagement is the zone's whole bot management configuration.
 	BotManagement map[string]any
 }
@@ -93,15 +104,29 @@ type Server struct {
 	Requests []Request
 	// Zones holds the zones by ID.
 	Zones map[string]*Zone
+	// Accounts is how many accounts the token sees. The first has the ID
+	// AccountID.
+	Accounts int
+	// Buckets holds the account's R2 buckets.
+	Buckets map[BucketKey]*Bucket
+	// Tokens holds the account-owned API tokens by ID.
+	Tokens map[string]*AccountToken
 
 	failures []failure
 	seq      int
 }
 
-// New starts a fake without zones. It stops when the test ends.
+// nameServers are the name servers the fake assigns to a zone.
+var nameServers = []string{"ada.ns.cloudflare.com", "bob.ns.cloudflare.com"}
+
+// New starts a fake without zones, buckets or tokens, whose token sees one
+// account. It stops when the test ends.
 func New(t *testing.T) *Server {
 	t.Helper()
-	s := &Server{PageSize: 50, Zones: map[string]*Zone{}}
+	s := &Server{
+		PageSize: 50, Zones: map[string]*Zone{}, Accounts: 1,
+		Buckets: map[BucketKey]*Bucket{}, Tokens: map[string]*AccountToken{},
+	}
 	mux := http.NewServeMux()
 	s.routes(mux)
 	s.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -113,7 +138,7 @@ func New(t *testing.T) *Server {
 		}
 		s.Requests = append(s.Requests, Request{
 			Method: r.Method, Path: r.URL.Path, Query: r.URL.RawQuery, Body: string(body),
-			Authorization: r.Header.Get("Authorization"),
+			Authorization: r.Header.Get("Authorization"), Header: r.Header.Clone(),
 		})
 		r.Body = io.NopCloser(bytes.NewReader(body))
 		w.Header().Set("Cf-Ray", RayID)
@@ -189,8 +214,11 @@ func (s *Server) AddZone(name string) *Zone {
 	s.seq++
 	modified := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
 	z := &Zone{
-		ID:   fmt.Sprintf("%032x", 0xc0ffee000+s.seq),
-		Name: name,
+		ID:          fmt.Sprintf("%032x", 0xc0ffee000+s.seq),
+		Name:        name,
+		Status:      "active",
+		Type:        "full",
+		NameServers: nameServers,
 		Settings: map[string]*Setting{
 			"email_obfuscation": {Value: json.RawMessage(`"on"`), Editable: true, ModifiedOn: &modified},
 			"nel":               {Value: json.RawMessage(`{"enabled":true}`), Editable: true},
@@ -215,17 +243,29 @@ func (s *Server) AddZone(name string) *Zone {
 }
 
 func (s *Server) routes(mux *http.ServeMux) {
+	mux.HandleFunc("GET "+Prefix+"/accounts", s.listAccounts)
 	mux.HandleFunc("GET "+Prefix+"/zones", s.listZones)
+	mux.HandleFunc("POST "+Prefix+"/zones", s.createZone)
+	mux.HandleFunc("PATCH "+Prefix+"/zones/{zone}", s.editZone)
+	mux.HandleFunc("DELETE "+Prefix+"/zones/{zone}", s.deleteZone)
 	mux.HandleFunc("GET "+Prefix+"/zones/{zone}/settings/{setting}", s.getSetting)
 	mux.HandleFunc("PATCH "+Prefix+"/zones/{zone}/settings/{setting}", s.editSetting)
 	mux.HandleFunc("GET "+Prefix+"/zones/{zone}/bot_management", s.getBotManagement)
 	mux.HandleFunc("PUT "+Prefix+"/zones/{zone}/bot_management", s.updateBotManagement)
+	s.r2Routes(mux)
+	s.tokenRoutes(mux)
 }
 
 type zoneJSON struct {
-	ID     string `json:"id"`
-	Name   string `json:"name"`
-	Status string `json:"status"`
+	ID          string   `json:"id"`
+	Name        string   `json:"name"`
+	Status      string   `json:"status"`
+	Type        string   `json:"type"`
+	NameServers []string `json:"name_servers"`
+}
+
+func zoneJSONOf(z *Zone) zoneJSON {
+	return zoneJSON{ID: z.ID, Name: z.Name, Status: z.Status, Type: z.Type, NameServers: z.NameServers}
 }
 
 func (s *Server) listZones(w http.ResponseWriter, r *http.Request) {
@@ -235,19 +275,15 @@ func (s *Server) listZones(w http.ResponseWriter, r *http.Request) {
 	var all []zoneJSON
 	for _, z := range s.Zones {
 		if name := q.Get("name"); name == "" || name == z.Name {
-			all = append(all, zoneJSON{ID: z.ID, Name: z.Name, Status: "active"})
+			all = append(all, zoneJSONOf(z))
 		}
 	}
 	slices.SortFunc(all, func(a, b zoneJSON) int { return strings.Compare(a.ID, b.ID) })
 	from := min((page-1)*perPage, len(all))
 	to := min(from+perPage, len(all))
-	writeJSON(w, http.StatusOK, map[string]any{
-		"success": true, "errors": []any{}, "messages": []any{},
-		"result": append([]zoneJSON{}, all[from:to]...),
-		"result_info": map[string]int{
-			"page": page, "per_page": perPage, "count": to - from, "total_count": len(all),
-			"total_pages": (len(all) + perPage - 1) / perPage,
-		},
+	writePage(w, append([]zoneJSON{}, all[from:to]...), map[string]int{
+		"page": page, "per_page": perPage, "count": to - from, "total_count": len(all),
+		"total_pages": (len(all) + perPage - 1) / perPage,
 	})
 }
 
@@ -341,6 +377,13 @@ func (s *Server) updateBotManagement(w http.ResponseWriter, r *http.Request) {
 	body["using_latest_model"] = true
 	z.BotManagement = body
 	writeResult(w, z.BotManagement)
+}
+
+// writePage answers a page of a list.
+func writePage(w http.ResponseWriter, result any, info map[string]int) {
+	writeJSON(w, http.StatusOK, map[string]any{
+		"success": true, "errors": []any{}, "messages": []any{}, "result": result, "result_info": info,
+	})
 }
 
 func writeResult(w http.ResponseWriter, result any) {

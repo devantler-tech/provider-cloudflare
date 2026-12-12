@@ -320,3 +320,36 @@ func TestDeleteWithoutCredentials(t *testing.T) {
 		t.Fatalf("deleting tracked usage (%d) or called Cloudflare (%d)", usage.tracked, len(srv.RequestsTo("GET", "/")))
 	}
 }
+
+// TestConnectWhileDeletingWhenTheKindDeletes proves that a kind whose
+// deletion changes Cloudflare gets a real client while it is being deleted,
+// and that the namespace check still comes first.
+func TestConnectWhileDeletingWhenTheKindDeletes(t *testing.T) {
+	cases := map[string]struct {
+		allowed    string
+		wantClient bool
+	}{
+		"Allowed":    {allowed: mrNamespace, wantClient: true},
+		"NotAllowed": {allowed: "other"},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			srv := cloudflaretest.New(t)
+			kube := fake.NewClientBuilder().WithScheme(newScheme(t)).WithObjects(tokenSecret("crossplane-system", "token", cloudflaretest.Token), cpc(tc.allowed)).Build()
+			cr := zoneSetting(mrNamespace, v1alpha1.ClusterProviderConfigKind)
+			cr.SetDeletionTimestamp(ptr.To(metav1.Now()))
+			called := false
+			conn := &Connector[*v1alpha1.ZoneSetting]{
+				Kube: kube, Usage: &tracker{}, Settings: cloudflare.Settings{BaseURL: srv.BaseURL()}, Deletes: true,
+				External: func(*cloudflare.Client) managedExternal {
+					called = true
+					return nil
+				},
+			}
+			_, err := conn.Connect(context.Background(), cr)
+			if (err == nil) != tc.wantClient || called != tc.wantClient {
+				t.Fatalf("Connect() of a deleting managed resource: err = %v, built a client %t; want a client %t", err, called, tc.wantClient)
+			}
+		})
+	}
+}

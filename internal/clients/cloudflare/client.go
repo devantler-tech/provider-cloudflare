@@ -3,9 +3,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // Package cloudflare is the provider's client for the parts of the Cloudflare
-// API it manages: zone lookup by name, zone settings, and a zone's bot
-// management configuration. It wraps the official Go SDK and authenticates
-// with an API token.
+// API it manages: zones, found by name, with their settings and bot management
+// configuration, and, in the API token's account, R2 buckets with their lock,
+// lifecycle and managed domain configuration, and account-owned API tokens.
+// It wraps the official Go SDK and authenticates with an API token.
 package cloudflare
 
 import (
@@ -14,9 +15,11 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
 	"time"
 
 	sdk "github.com/cloudflare/cloudflare-go/v7"
+	"github.com/cloudflare/cloudflare-go/v7/accounts"
 	"github.com/cloudflare/cloudflare-go/v7/bot_management"
 	"github.com/cloudflare/cloudflare-go/v7/option"
 	"github.com/cloudflare/cloudflare-go/v7/zones"
@@ -100,14 +103,21 @@ func CheckSettings(s Settings) error {
 	return err
 }
 
-// A Client calls the Cloudflare API with one API token.
+// A Client calls the Cloudflare API with one API token. A controller builds
+// one per reconcile.
 type Client struct {
 	api      *sdk.Client
 	zones    *zones.ZoneService
 	settings *zones.SettingService
 	bots     *bot_management.BotManagementService
+	accounts *accounts.AccountService
 	base     *url.URL
 	token    string
+
+	// account is the ID of the token's one account, once AccountID has
+	// looked it up. It never leaves the provider.
+	accountMu sync.Mutex
+	account   string
 }
 
 // New returns a client that authenticates with token.
@@ -137,6 +147,7 @@ func New(s Settings, token string) (*Client, error) {
 	c.zones = zones.NewZoneService(opts...)
 	c.settings = zones.NewSettingService(opts...)
 	c.bots = bot_management.NewBotManagementService(opts...)
+	c.accounts = accounts.NewAccountService(opts...)
 	return c, nil
 }
 

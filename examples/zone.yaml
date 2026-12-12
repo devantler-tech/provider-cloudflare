@@ -1,0 +1,24 @@
+---
+# Manages the zone example.com, found by its name. An existing zone of that
+# name is adopted, never created again; without one, the provider creates it
+# in the API token's account (when the management policies include Create).
+#
+# type is left unset here, so the provider does not manage it: a new zone is
+# created as a full zone, and with the default management policies the live
+# type is copied into the spec once (late initialization). Cloudflare lets
+# only some plans change the type of an existing zone.
+#
+# The status shows the zone's status and the name servers Cloudflare
+# assigned to it, never the zone ID.
+#
+# The management policies below never delete the zone. With Delete in them,
+# deleting this resource deletes the zone and every record in it.
+apiVersion: cloudflare.m.crossplane.io/v1alpha1
+kind: Zone
+metadata:
+  name: example-com
+  namespace: cloudflare-admin
+spec:
+  managementPolicies: ["Observe", "Create", "Update", "LateInitialize"]
+  forProvider:
+    name: example.com

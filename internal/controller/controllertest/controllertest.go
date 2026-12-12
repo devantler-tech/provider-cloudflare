@@ -7,6 +7,8 @@
 package controllertest
 
 import (
+	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/crossplane/crossplane-runtime/v2/pkg/resource"
@@ -34,4 +36,26 @@ func WithoutLateInitialize(mg resource.Managed) {
 		xpv2.ManagementActionObserve, xpv2.ManagementActionCreate,
 		xpv2.ManagementActionUpdate, xpv2.ManagementActionDelete,
 	})
+}
+
+// Leaks returns the secrets, such as IDs, that obj, as JSON, or err holds.
+// Empty secrets are skipped.
+func Leaks(t *testing.T, obj any, err error, secrets ...string) []string {
+	t.Helper()
+	b, mErr := json.Marshal(obj)
+	if mErr != nil {
+		t.Fatal(mErr)
+	}
+	var found []string
+	for _, s := range secrets {
+		if s != "" && (strings.Contains(string(b), s) || (err != nil && strings.Contains(err.Error(), s))) {
+			found = append(found, s)
+		}
+	}
+	return found
+}
+
+// Only gives mg the management policies.
+func Only(mg resource.Managed, policies ...xpv2.ManagementAction) {
+	mg.SetManagementPolicies(policies)
 }

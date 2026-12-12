@@ -1,0 +1,24 @@
+---
+# Manages the R2 bucket backups in the EU jurisdiction of the API token's
+# account. An existing bucket is adopted, never created again; without one,
+# the provider creates it where locationHint asks (only on creation).
+#
+# storageClass is the default storage class of new objects; it can change.
+# Left unset, it is not managed, and with the default management policies
+# the live value is copied into the spec once (late initialization).
+#
+# With Delete in the management policies, deleting this resource deletes the
+# bucket; Cloudflare refuses while it holds objects, and the provider says so
+# in the resource's conditions and tries again.
+apiVersion: cloudflare.m.crossplane.io/v1alpha1
+kind: R2Bucket
+metadata:
+  name: backups
+  namespace: cloudflare-admin
+spec:
+  managementPolicies: ["Observe", "Create", "Update", "LateInitialize"]
+  forProvider:
+    name: backups
+    jurisdiction: eu
+    locationHint: weur
+    storageClass: Standard
