@@ -1,0 +1,16 @@
+---
+# Turns off Email Address Obfuscation for the zone example.com. The provider
+# finds the zone by name, so no zone ID is written down.
+#
+# Deleting this resource changes nothing in Cloudflare: there is no API to
+# delete or reset a zone setting, so the setting keeps its last value.
+apiVersion: cloudflare.m.crossplane.io/v1alpha1
+kind: ZoneSetting
+metadata:
+  name: example-com-email-obfuscation
+  namespace: cloudflare-admin
+spec:
+  forProvider:
+    zoneName: example.com
+    settingId: email_obfuscation
+    value: "off"

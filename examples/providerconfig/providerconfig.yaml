@@ -1,0 +1,26 @@
+---
+# A namespaced alternative to the ClusterProviderConfig: managed resources of
+# its own namespace that set
+#   providerConfigRef: {kind: ProviderConfig, name: cloudflare}
+# use the API token in the Secret of that namespace. It is never visible to
+# other namespaces. Replace the placeholder.
+apiVersion: cloudflare.m.crossplane.io/v1alpha1
+kind: ProviderConfig
+metadata:
+  name: cloudflare
+  namespace: cloudflare-admin
+spec:
+  credentials:
+    source: Secret
+    secretRef:
+      name: cloudflare-api-token
+      key: token
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: cloudflare-api-token
+  namespace: cloudflare-admin
+type: Opaque
+stringData:
+  token: REPLACE_WITH_CLOUDFLARE_API_TOKEN
