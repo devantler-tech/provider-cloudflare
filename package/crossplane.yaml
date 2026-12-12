@@ -1,0 +1,14 @@
+apiVersion: meta.pkg.crossplane.io/v1
+kind: Provider
+metadata:
+  name: provider-cloudflare
+  annotations:
+    meta.crossplane.io/source: github.com/devantler-tech/provider-cloudflare
+    meta.crossplane.io/license: Apache-2.0
+    meta.crossplane.io/description: |
+      A native Crossplane provider for Cloudflare zone settings and a zone's
+      bot management configuration. It finds zones by name, so no zone ID is
+      ever written down, and authenticates with an API token from a Secret.
+spec:
+  capabilities:
+    - SafeStart

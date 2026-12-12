@@ -1,0 +1,28 @@
+---
+# Turns off Bot Fight Mode, the JavaScript detections, the AI Labyrinth, the
+# AI bot blocking rule and the AI training robots.txt policy for the zone
+# example.com. Manage each zone with at most one BotManagement.
+#
+# Fields left unset are not managed and keep their live values; with the
+# default management policies the provider then copies them into the spec
+# once (late initialization) and manages them from then on. To leave them
+# alone for good, set spec.managementPolicies to
+# ["Observe", "Create", "Update", "Delete"], without LateInitialize.
+# Every other field of the configuration, such as ai_bots_migration_opt_out or
+# bot_preference_sync_enabled, is never managed and keeps its value.
+#
+# Deleting this resource changes nothing in Cloudflare: there is no API to
+# delete or reset the configuration, so it keeps its last values.
+apiVersion: cloudflare.m.crossplane.io/v1alpha1
+kind: BotManagement
+metadata:
+  name: example-com
+  namespace: cloudflare-admin
+spec:
+  forProvider:
+    zoneName: example.com
+    fightMode: false
+    enableJs: false
+    crawlerProtection: disabled
+    aiBotsProtection: disabled
+    aiTraining: disabled

@@ -1,0 +1,11 @@
+---
+# Installs the provider. Replace the tag with a released version.
+#
+# The provider authenticates to Cloudflare with an API token that a
+# ProviderConfig or ClusterProviderConfig names; see examples/providerconfig/.
+apiVersion: pkg.crossplane.io/v1
+kind: Provider
+metadata:
+  name: provider-cloudflare
+spec:
+  package: ghcr.io/devantler-tech/provider-cloudflare:v0.1.0

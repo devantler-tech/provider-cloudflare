@@ -1,0 +1,15 @@
+---
+# Turns off Network Error Logging for the zone example.com. An object value is
+# compared and sent by the keys it sets; keys it leaves out keep their live
+# values.
+apiVersion: cloudflare.m.crossplane.io/v1alpha1
+kind: ZoneSetting
+metadata:
+  name: example-com-nel
+  namespace: cloudflare-admin
+spec:
+  forProvider:
+    zoneName: example.com
+    settingId: nel
+    value:
+      enabled: false
