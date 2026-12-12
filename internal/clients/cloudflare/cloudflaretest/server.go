@@ -198,13 +198,6 @@ func (s *Server) Writes() []Request {
 	return out
 }
 
-// ResetRequests forgets the requests received so far.
-func (s *Server) ResetRequests() {
-	s.Lock()
-	defer s.Unlock()
-	s.Requests = nil
-}
-
 // AddZone adds a zone with Cloudflare's defaults for the settings and the
 // bot management configuration of a free plan, and returns it. Adding a name
 // twice adds a second zone of that name, as in a second account.

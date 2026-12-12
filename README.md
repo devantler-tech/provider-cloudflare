@@ -128,8 +128,15 @@ Then start from the examples:
 Every kind finds its object in Cloudflare by name, and the name cannot change once set: a zone's
 `name` or `zoneName`, a bucket's `name` or `bucketName` with its `jurisdiction`, a token's `name`.
 The name must match exactly one object the token can see; several is an error that names the object,
-until you fix the name or the token. An object that already exists is adopted, never created again,
-so a resource can start with `spec.managementPolicies: [Observe]` and take over the object later.
+until you fix the name or the token. A zone, R2 bucket, bucket lock, lifecycle, managed domain or
+account token that already exists is adopted, never created again, so its resource can start with
+`spec.managementPolicies: [Observe]` and take over the object later.
+
+A zone always has every setting and a bot management configuration, so for a `ZoneSetting` and a
+`BotManagement` nothing is created: `Create` sets the values and records the external name. To only
+observe one, with `spec.managementPolicies: [Observe]`, set its `crossplane.io/external-name`
+annotation yourself, to the setting ID for a `ZoneSetting` or the zone name for a `BotManagement`.
+Without it, the provider reads the live values but reports that the object does not exist.
 
 ### Zone
 

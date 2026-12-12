@@ -7,6 +7,7 @@ package cloudflare
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 	"testing"
@@ -40,6 +41,11 @@ func TestAccountID(t *testing.T) {
 			}
 			if strings.Contains(err.Error(), cloudflaretest.AccountID) {
 				t.Errorf("error %q repeats the account ID", err)
+			}
+			// Only the first page is read, so a count above one is a
+			// lower bound.
+			if tc.wantCount > 1 && !strings.Contains(err.Error(), fmt.Sprintf("at least %d accounts", tc.wantCount)) {
+				t.Errorf("error %q does not say the count is a lower bound", err)
 			}
 		})
 	}

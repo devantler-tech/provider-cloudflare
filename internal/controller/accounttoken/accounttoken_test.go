@@ -85,14 +85,14 @@ func connect(t *testing.T, objs ...client.Object) (*cloudflaretest.Server, *exte
 	return srv, e
 }
 
-// with returns definition with old replaced by new. It panics when the
-// definition does not hold old, so that no case silently tests the
+// with returns definition with old replaced by replacement. It panics when
+// the definition does not hold old, so that no case silently tests the
 // definition itself.
-func with(old, new string) string {
+func with(old, replacement string) string {
 	if !strings.Contains(definition, old) {
 		panic("the definition does not hold " + old)
 	}
-	return strings.Replace(definition, old, new, 1)
+	return strings.Replace(definition, old, replacement, 1)
 }
 
 func TestObserve(t *testing.T) {

@@ -16,6 +16,8 @@ import (
 // account, so the provider cannot tell in which account to manage R2 buckets
 // and account tokens.
 type AccountError struct {
+	// Count is the number of accounts on the first page of the list, so a
+	// token that sees more accounts than one page holds can see more.
 	Count int
 }
 
@@ -24,7 +26,7 @@ func (e *AccountError) Error() string {
 	if e.Count == 0 {
 		return "the API token can see no account; it needs Account Settings Read on the account it manages"
 	}
-	return fmt.Sprintf("the API token can see %d accounts, so the provider cannot tell which one to manage; use a token of one account, such as an account-owned API token", e.Count)
+	return fmt.Sprintf("the API token can see at least %d accounts, so the provider cannot tell which one to manage; use a token of one account, such as an account-owned API token", e.Count)
 }
 
 // AccountID returns the ID of the one account the API token can see. It asks
