@@ -45,7 +45,7 @@ func TestNew(t *testing.T) {
 		"EmptyToken":        {token: " \n", wantErr: true},
 		"RemoteHTTP":        {base: "http://api.cloudflare.com/client/v4", token: "t", wantErr: true},
 		"NoHost":            {base: "https://", token: "t", wantErr: true},
-		"NotAURL":           {base: "::", token: "t", wantErr: true},
+		"NotURL":            {base: "::", token: "t", wantErr: true},
 		"OtherScheme":       {base: "ftp://api.cloudflare.com", token: "t", wantErr: true},
 		"LoopbackLookalike": {base: "http://127.0.0.1.example.com", token: "t", wantErr: true},
 	}
