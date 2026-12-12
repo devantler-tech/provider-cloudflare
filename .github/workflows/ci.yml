@@ -16,7 +16,7 @@ permissions:
 
 env:
   # Common versions
-  GO_VERSION: "1.26.11"
+  GO_VERSION: "1.26.12"
   GOLANGCI_VERSION: "v2.12.1"
   GOVULNCHECK_VERSION: "v1.7.0"
   DOCKER_BUILDX_VERSION: "v0.34.1"
@@ -215,11 +215,15 @@ jobs:
         with:
           go-version: ${{ env.GO_VERSION }}
 
-      # Fails when the provider's code can reach a known vulnerability in Go or
-      # in a dependency. The advisory database changes on its own, so every
-      # push to main scans as well as every pull request.
-      - name: Scan for Reachable Vulnerabilities
-        run: go run "golang.org/x/vuln/cmd/govulncheck@${GOVULNCHECK_VERSION}" ./...
+      # Fails when any package the provider imports, from Go or from a
+      # dependency, has a known vulnerability. The advisory database changes on
+      # its own, so every push to main scans as well as every pull request.
+      # Package mode, not the default call-graph mode: the Cloudflare SDK is so
+      # large that the call graph needs more than the runner's 16 GB, and the
+      # runner is cancelled mid-scan. Package mode reports every vulnerability
+      # in an imported package, reached or not, so it is stricter, not looser.
+      - name: Scan for Vulnerabilities
+        run: go run "golang.org/x/vuln/cmd/govulncheck@${GOVULNCHECK_VERSION}" -scan package ./...
 
   local-deploy:
     runs-on: ubuntu-24.04

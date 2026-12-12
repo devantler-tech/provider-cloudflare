@@ -11,7 +11,8 @@ DISABLE_LINTERS:
   # with GitHub API access; MegaLinter's copy has none and duplicates it.
   - ACTION_ZIZMOR
   # Dependency vulnerabilities are gated by the dedicated Vulnerability Scan job
-  # (govulncheck, which reports only advisories the code can reach) and triaged
+  # (govulncheck in package mode, which reports advisories only in packages the
+  # provider imports) and triaged
   # through Dependabot. These three scan every module in go.sum, reachable or
   # not, so each new advisory anywhere in the graph would block every PR.
   - REPOSITORY_GRYPE
