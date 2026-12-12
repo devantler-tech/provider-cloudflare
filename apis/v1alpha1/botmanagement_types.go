@@ -19,7 +19,8 @@ var (
 // BotManagementParameters are the configurable fields of a BotManagement.
 // An optional field left unset is not managed: the provider fills it in from
 // Cloudflare (late initialization) when the management policies include
-// LateInitialize, and never sends it otherwise.
+// LateInitialize. Otherwise it keeps its live value: an update sends the whole
+// live configuration with only the set fields changed.
 type BotManagementParameters struct {
 	// ZoneName is the name of the zone, such as example.com. The provider
 	// looks the zone up by name with the API token, so no zone ID is ever

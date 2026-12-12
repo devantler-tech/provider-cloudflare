@@ -27,7 +27,7 @@ import (
 )
 
 const (
-	errExternalName = "the crossplane.io/external-name annotation is %q, but a ZoneSetting's external name is its spec.forProvider.settingId %q"
+	errExternalName = "the crossplane.io/external-name annotation is not this ZoneSetting's spec.forProvider.settingId %q"
 	errZone         = "cannot find the zone"
 	errGet          = "cannot get zone setting %s"
 	errCreate       = "cannot set zone setting %s"
@@ -79,7 +79,7 @@ func (e *external) Observe(ctx context.Context, cr *v1alpha1.ZoneSetting) (manag
 	p := cr.Spec.ForProvider
 	name := meta.GetExternalName(cr)
 	if name != "" && name != p.SettingID {
-		return managed.ExternalObservation{}, errors.Errorf(errExternalName, name, p.SettingID)
+		return managed.ExternalObservation{}, errors.Errorf(errExternalName, p.SettingID)
 	}
 	if err := e.observe(ctx, cr); err != nil {
 		return managed.ExternalObservation{}, err

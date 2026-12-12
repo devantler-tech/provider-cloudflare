@@ -17,6 +17,7 @@ import (
 	"github.com/crossplane/crossplane-runtime/v2/pkg/errors"
 	"github.com/crossplane/crossplane-runtime/v2/pkg/event"
 	"github.com/crossplane/crossplane-runtime/v2/pkg/feature"
+	"github.com/crossplane/crossplane-runtime/v2/pkg/meta"
 	"github.com/crossplane/crossplane-runtime/v2/pkg/ratelimiter"
 	"github.com/crossplane/crossplane-runtime/v2/pkg/reconciler/managed"
 	"github.com/crossplane/crossplane-runtime/v2/pkg/resource"
@@ -34,6 +35,7 @@ import (
 
 const (
 	errNoProviderConfig = "no providerConfigRef is set"
+	errDeleting         = "the managed resource is being deleted"
 	errKind             = "providerConfigRef.kind must be ProviderConfig or ClusterProviderConfig"
 	errGetPC            = "cannot get ProviderConfig"
 	errGetCPC           = "cannot get ClusterProviderConfig"
@@ -131,8 +133,14 @@ type Connector[T resource.ModernManaged] struct {
 }
 
 // Connect resolves the managed resource's provider config to a Cloudflare
-// client.
+// client. A managed resource that is being deleted gets a client that reads
+// no credentials and never calls Cloudflare: deleting one changes nothing in
+// Cloudflare, so it must finish even when its provider config, the Secret or
+// the token is already gone.
 func (c *Connector[T]) Connect(ctx context.Context, mg T) (managed.TypedExternalClient[T], error) {
+	if meta.WasDeleted(mg) {
+		return deleting[T]{}, nil
+	}
 	cc, err := NewClient(ctx, c.Kube, c.Usage, c.Settings, mg)
 	if err != nil {
 		return nil, err
@@ -211,3 +219,26 @@ func Setup(mgr ctrl.Manager, o controller.Options, k Kind) error {
 func NewUsageTracker(kube client.Client) *resource.ProviderConfigUsageTracker {
 	return resource.NewProviderConfigUsageTracker(kube, &apisv1alpha1.ProviderConfigUsage{})
 }
+
+// deleting is the external client of a managed resource that is being
+// deleted. It reports the external resource gone, so the managed reconciler
+// removes the finalizer at once, and it never calls Cloudflare.
+type deleting[T resource.ModernManaged] struct{}
+
+func (deleting[T]) Observe(context.Context, T) (managed.ExternalObservation, error) {
+	return managed.ExternalObservation{}, nil
+}
+
+func (deleting[T]) Create(context.Context, T) (managed.ExternalCreation, error) {
+	return managed.ExternalCreation{}, errors.New(errDeleting)
+}
+
+func (deleting[T]) Update(context.Context, T) (managed.ExternalUpdate, error) {
+	return managed.ExternalUpdate{}, errors.New(errDeleting)
+}
+
+func (deleting[T]) Delete(context.Context, T) (managed.ExternalDelete, error) {
+	return managed.ExternalDelete{}, nil
+}
+
+func (deleting[T]) Disconnect(context.Context) error { return nil }

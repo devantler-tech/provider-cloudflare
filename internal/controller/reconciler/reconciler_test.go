@@ -9,16 +9,21 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/crossplane/crossplane-runtime/v2/pkg/logging"
 	"github.com/crossplane/crossplane-runtime/v2/pkg/reconciler/managed"
 	"github.com/crossplane/crossplane-runtime/v2/pkg/resource"
+	xpfake "github.com/crossplane/crossplane-runtime/v2/pkg/resource/fake"
 	xpv2 "github.com/crossplane/crossplane/apis/v2/core/v2"
+	"github.com/go-logr/logr"
 	corev1 "k8s.io/api/core/v1"
+	kerrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
 	"k8s.io/utils/ptr"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
+	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
 	"github.com/devantler-tech/provider-cloudflare/apis/v1alpha1"
 	"github.com/devantler-tech/provider-cloudflare/internal/clients/cloudflare"
@@ -279,5 +284,39 @@ func TestLateInitializes(t *testing.T) {
 	mg.SetManagementPolicies(xpv2.ManagementPolicies{xpv2.ManagementActionAll})
 	if !LateInitializes(mg) {
 		t.Error("LateInitializes() = false with the * policy")
+	}
+}
+
+// TestDeleteWithoutCredentials runs the managed reconciler on a ZoneSetting
+// that is being deleted after its ClusterProviderConfig and token Secret are
+// gone: the finalizer must still come off, and Cloudflare must not be called.
+func TestDeleteWithoutCredentials(t *testing.T) {
+	srv := cloudflaretest.New(t)
+	cr := zoneSetting(mrNamespace, v1alpha1.ClusterProviderConfigKind)
+	cr.SetFinalizers([]string{managed.FinalizerName})
+	cr.SetDeletionTimestamp(ptr.To(metav1.Now()))
+	scheme := newScheme(t)
+	kube := fake.NewClientBuilder().WithScheme(scheme).WithObjects(cr).WithStatusSubresource(cr).Build()
+	usage := &tracker{}
+	r := managed.NewReconciler(&xpfake.Manager{Client: kube, Scheme: scheme, Logger: logr.Discard()},
+		resource.ManagedKind(v1alpha1.ZoneSettingGroupVersionKind),
+		managed.WithTypedExternalConnector[*v1alpha1.ZoneSetting](&Connector[*v1alpha1.ZoneSetting]{
+			Kube: kube, Usage: usage, Settings: cloudflare.Settings{BaseURL: srv.BaseURL()},
+			External: func(*cloudflare.Client) managedExternal {
+				t.Fatal("Connect built a Cloudflare client for a ZoneSetting that is being deleted")
+				return nil
+			},
+		}),
+		managed.WithLogger(logging.NewNopLogger()),
+	)
+	if _, err := r.Reconcile(context.Background(), reconcile.Request{NamespacedName: client.ObjectKeyFromObject(cr)}); err != nil {
+		t.Fatalf("Reconcile() error = %v", err)
+	}
+	err := kube.Get(context.Background(), client.ObjectKeyFromObject(cr), &v1alpha1.ZoneSetting{})
+	if !kerrors.IsNotFound(err) {
+		t.Fatalf("the ZoneSetting kept its finalizer: Get() error = %v, want NotFound", err)
+	}
+	if usage.tracked != 0 || len(srv.RequestsTo("GET", "/")) != 0 {
+		t.Fatalf("deleting tracked usage (%d) or called Cloudflare (%d)", usage.tracked, len(srv.RequestsTo("GET", "/")))
 	}
 }

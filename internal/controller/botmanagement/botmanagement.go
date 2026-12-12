@@ -24,7 +24,7 @@ import (
 )
 
 const (
-	errExternalName = "the crossplane.io/external-name annotation is %q, but a BotManagement's external name is its spec.forProvider.zoneName %q"
+	errExternalName = "the crossplane.io/external-name annotation is not this BotManagement's spec.forProvider.zoneName %q"
 	errZone         = "cannot find the zone"
 	errGet          = "cannot get the bot management configuration"
 	errCreate       = "cannot set the bot management configuration"
@@ -85,7 +85,7 @@ func (e *external) Observe(ctx context.Context, cr *v1alpha1.BotManagement) (man
 	p := &cr.Spec.ForProvider
 	name := meta.GetExternalName(cr)
 	if name != "" && name != p.ZoneName {
-		return managed.ExternalObservation{}, errors.Errorf(errExternalName, name, p.ZoneName)
+		return managed.ExternalObservation{}, errors.Errorf(errExternalName, p.ZoneName)
 	}
 	if err := e.observe(ctx, cr); err != nil {
 		return managed.ExternalObservation{}, err

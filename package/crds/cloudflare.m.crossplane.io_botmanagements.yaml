@@ -70,7 +70,8 @@ spec:
                   BotManagementParameters are the configurable fields of a BotManagement.
                   An optional field left unset is not managed: the provider fills it in from
                   Cloudflare (late initialization) when the management policies include
-                  LateInitialize, and never sends it otherwise.
+                  LateInitialize. Otherwise it keeps its live value: an update sends the whole
+                  live configuration with only the set fields changed.
                 properties:
                   aiBotsProtection:
                     description: |-

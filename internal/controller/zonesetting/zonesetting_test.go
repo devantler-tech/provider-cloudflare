@@ -155,10 +155,16 @@ func TestObserveWrongExternalName(t *testing.T) {
 	srv, c := controllertest.Client(t)
 	srv.AddZone(zoneName)
 	cr := newCR(emailObfuscation, on)
-	meta.SetExternalName(cr, nel)
+	// An import that sets the annotation to a zone ID must not repeat the ID
+	// in the error, which ends up in an event and a condition.
+	const zoneID = "023e105f4ecef8ad9ca31a8372d0c353"
+	meta.SetExternalName(cr, zoneID)
 	_, err := NewExternal(c).Observe(context.Background(), cr)
-	if err == nil || !strings.Contains(err.Error(), "external name is its spec.forProvider.settingId") {
+	if err == nil || !strings.Contains(err.Error(), "is not this ZoneSetting's spec.forProvider.settingId") {
 		t.Fatalf("Observe() error = %v, want the external name mismatch", err)
+	}
+	if strings.Contains(err.Error(), zoneID) {
+		t.Errorf("Observe() error = %v, repeats the annotation", err)
 	}
 	if n := len(srv.RequestsTo(http.MethodGet, "/")); n != 0 {
 		t.Errorf("Observe() sent %d requests", n)
