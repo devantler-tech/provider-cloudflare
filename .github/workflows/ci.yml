@@ -75,10 +75,26 @@ jobs:
 
       # We could run 'make lint' but we prefer this action because it leaves
       # 'annotations' (i.e. it comments on PRs to point out linter violations).
-      - name: Lint
+      - name: Install golangci-lint
         uses: golangci/golangci-lint-action@1e7e51e771db61008b38414a730f564565cf7c20 # v9.2.0
         with:
           version: ${{ env.GOLANGCI_VERSION }}
+          install-only: true
+
+      # gosec builds SSA for every package it checks, and through the
+      # Cloudflare SDK's root package that covers about 140 SDK packages. One
+      # run keeps that for every package and needs about 20 GB, more than the
+      # runner has, so the runner was killed. One run per package needs about
+      # 6 GB at most. Every package is still linted with the same config.
+      - name: Lint
+        run: |
+          status=0
+          for dir in $(go list -f '{{.Dir}}' ./...); do
+            echo "::group::golangci-lint ${dir#"$PWD"/}"
+            golangci-lint run "$dir" || status=1
+            echo "::endgroup::"
+          done
+          exit "$status"
 
   # Renovate ignores a repository whose config has errors, and reports that
   # nowhere visible here, so an invalid key silently stops every dependency
