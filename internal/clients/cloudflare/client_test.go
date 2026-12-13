@@ -45,7 +45,7 @@ func TestNew(t *testing.T) {
 		"EmptyToken":        {token: " \n", wantErr: true},
 		"RemoteHTTP":        {base: "http://api.cloudflare.com/client/v4", token: "t", wantErr: true},
 		"NoHost":            {base: "https://", token: "t", wantErr: true},
-		"NotAURL":           {base: "::", token: "t", wantErr: true},
+		"NotURL":            {base: "::", token: "t", wantErr: true},
 		"OtherScheme":       {base: "ftp://api.cloudflare.com", token: "t", wantErr: true},
 		"LoopbackLookalike": {base: "http://127.0.0.1.example.com", token: "t", wantErr: true},
 	}
@@ -351,7 +351,7 @@ func TestErrorsAreSanitized(t *testing.T) {
 	t.Run("MessageRepeatsZoneIDAndToken", func(t *testing.T) {
 		srv.Fail(http.MethodGet, path, http.StatusForbidden, 9109, "token "+cloudflaretest.Token+" may not read zone "+z.ID)
 		_, err := c.GetSetting(context.Background(), z.ID, "nel")
-		check(t, err, "403", "9109", cloudflaretest.RayID, "Bot Management Edit")
+		check(t, err, "403", "9109", cloudflaretest.RayID, "permissions the provider's README lists")
 		var apiErr *APIError
 		if !errors.As(err, &apiErr) || apiErr.StatusCode != http.StatusForbidden {
 			t.Errorf("error %v is not an APIError with status 403", err)
@@ -404,7 +404,7 @@ func TestErrorsAreSanitized(t *testing.T) {
 }
 
 func TestAPIErrorHints(t *testing.T) {
-	for _, status := range []int{400, 401, 403, 404, 429, 500, 503} {
+	for _, status := range []int{400, 401, 403, 404, 409, 429, 500, 503} {
 		if hintFor(status) == "" {
 			t.Errorf("hintFor(%d) is empty", status)
 		}

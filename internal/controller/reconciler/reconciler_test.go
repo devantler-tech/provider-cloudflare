@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/crossplane/crossplane-runtime/v2/pkg/logging"
+	"github.com/crossplane/crossplane-runtime/v2/pkg/meta"
 	"github.com/crossplane/crossplane-runtime/v2/pkg/reconciler/managed"
 	"github.com/crossplane/crossplane-runtime/v2/pkg/resource"
 	xpfake "github.com/crossplane/crossplane-runtime/v2/pkg/resource/fake"
@@ -272,6 +273,39 @@ func TestDrift(t *testing.T) {
 	}
 }
 
+func TestCheckExternalName(t *testing.T) {
+	const msg = "the external name is not %q"
+	cases := map[string]struct {
+		name    string
+		wantErr string
+	}{
+		"Unset": {},
+		"Same":  {name: "always_use_https"},
+		"Other": {name: "ssl", wantErr: `the external name is not "always_use_https"`},
+	}
+	for name, tc := range cases {
+		mg := zoneSetting(mrNamespace, "")
+		if tc.name != "" {
+			meta.SetExternalName(mg, tc.name)
+		}
+		err := CheckExternalName(mg, "always_use_https", msg)
+		if (err == nil) != (tc.wantErr == "") || (err != nil && err.Error() != tc.wantErr) {
+			t.Errorf("%s: CheckExternalName() = %v, want %q", name, err, tc.wantErr)
+		}
+	}
+}
+
+func TestUserSet(t *testing.T) {
+	spec := v1alpha1.ZoneParameters{Name: "example.com", Type: ptr.To("full")}
+	if got := UserSet(spec, nil); got.Type == nil || *got.Type != "full" {
+		t.Errorf("UserSet() without a kept copy = %+v, want the spec", got)
+	}
+	kept := &v1alpha1.ZoneParameters{Name: "example.com"}
+	if got := UserSet(spec, kept); got.Type != nil {
+		t.Errorf("UserSet() = %+v, want the kept copy, which leaves the type unset", got)
+	}
+}
+
 func TestLateInitializes(t *testing.T) {
 	mg := zoneSetting(mrNamespace, "")
 	if !LateInitializes(mg) {
@@ -318,5 +352,38 @@ func TestDeleteWithoutCredentials(t *testing.T) {
 	}
 	if usage.tracked != 0 || len(srv.RequestsTo("GET", "/")) != 0 {
 		t.Fatalf("deleting tracked usage (%d) or called Cloudflare (%d)", usage.tracked, len(srv.RequestsTo("GET", "/")))
+	}
+}
+
+// TestConnectWhileDeletingWhenTheKindDeletes proves that a kind whose
+// deletion changes Cloudflare gets a real client while it is being deleted,
+// and that the namespace check still comes first.
+func TestConnectWhileDeletingWhenTheKindDeletes(t *testing.T) {
+	cases := map[string]struct {
+		allowed    string
+		wantClient bool
+	}{
+		"Allowed":    {allowed: mrNamespace, wantClient: true},
+		"NotAllowed": {allowed: "other"},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			srv := cloudflaretest.New(t)
+			kube := fake.NewClientBuilder().WithScheme(newScheme(t)).WithObjects(tokenSecret("crossplane-system", "token", cloudflaretest.Token), cpc(tc.allowed)).Build()
+			cr := zoneSetting(mrNamespace, v1alpha1.ClusterProviderConfigKind)
+			cr.SetDeletionTimestamp(ptr.To(metav1.Now()))
+			called := false
+			conn := &Connector[*v1alpha1.ZoneSetting]{
+				Kube: kube, Usage: &tracker{}, Settings: cloudflare.Settings{BaseURL: srv.BaseURL()}, Deletes: true,
+				External: func(*cloudflare.Client) managedExternal {
+					called = true
+					return nil
+				},
+			}
+			_, err := conn.Connect(context.Background(), cr)
+			if (err == nil) != tc.wantClient || called != tc.wantClient {
+				t.Fatalf("Connect() of a deleting managed resource: err = %v, built a client %t; want a client %t", err, called, tc.wantClient)
+			}
+		})
 	}
 }

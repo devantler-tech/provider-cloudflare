@@ -1,0 +1,41 @@
+---
+# Manages the whole lifecycle configuration of the R2 bucket backups: abort
+# multipart uploads still incomplete after 7 days, move objects under logs/
+# to Infrequent Access after 30 days and delete them after 90. A rule
+# Cloudflare has that is not listed here, such as the multipart abort rule
+# Cloudflare adds to new buckets, is removed; rules: [] removes every rule.
+# Manage each bucket with at most one R2BucketLifecycle.
+#
+# Every bucket has a lifecycle configuration, so the provider adopts it as
+# soon as the bucket exists. With Delete in the management policies,
+# deleting this resource removes every lifecycle rule.
+apiVersion: cloudflare.m.crossplane.io/v1alpha1
+kind: R2BucketLifecycle
+metadata:
+  name: backups
+  namespace: cloudflare-admin
+spec:
+  managementPolicies: ["Observe", "Create", "Update"]
+  forProvider:
+    bucketName: backups
+    jurisdiction: eu
+    rules:
+      - id: abort-incomplete-uploads
+        enabled: true
+        abortMultipartUploadsTransition:
+          condition:
+            type: Age
+            maxAge: 604800
+      - id: age-out-logs
+        enabled: true
+        conditions:
+          prefix: logs/
+        storageClassTransitions:
+          - storageClass: InfrequentAccess
+            condition:
+              type: Age
+              maxAge: 2592000
+        deleteObjectsTransition:
+          condition:
+            type: Age
+            maxAge: 7776000

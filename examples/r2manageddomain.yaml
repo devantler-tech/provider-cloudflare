@@ -1,0 +1,20 @@
+---
+# Keeps the R2 bucket backups private at its managed r2.dev domain. Set
+# enabled: true to make every object in the bucket publicly readable there.
+# The status shows whether public access is on, never the r2.dev domain.
+# Manage each bucket with at most one R2ManagedDomain.
+#
+# Every bucket has the setting, so the provider adopts it as soon as the
+# bucket exists. With Delete in the management policies, deleting this
+# resource turns public access off.
+apiVersion: cloudflare.m.crossplane.io/v1alpha1
+kind: R2ManagedDomain
+metadata:
+  name: backups
+  namespace: cloudflare-admin
+spec:
+  managementPolicies: ["Observe", "Create", "Update"]
+  forProvider:
+    bucketName: backups
+    jurisdiction: eu
+    enabled: false

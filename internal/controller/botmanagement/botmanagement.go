@@ -8,7 +8,6 @@ package botmanagement
 
 import (
 	"context"
-	"slices"
 	"strings"
 
 	"github.com/crossplane/crossplane-runtime/v2/pkg/controller"
@@ -83,15 +82,14 @@ func (e *external) Observe(ctx context.Context, cr *v1alpha1.BotManagement) (man
 		return managed.ExternalObservation{}, nil
 	}
 	p := &cr.Spec.ForProvider
-	name := meta.GetExternalName(cr)
-	if name != "" && name != p.ZoneName {
-		return managed.ExternalObservation{}, errors.Errorf(errExternalName, p.ZoneName)
+	if err := reconciler.CheckExternalName(cr, p.ZoneName, errExternalName); err != nil {
+		return managed.ExternalObservation{}, err
 	}
 	if err := e.observe(ctx, cr); err != nil {
 		return managed.ExternalObservation{}, err
 	}
 	e.managed = p.DeepCopy()
-	if name == "" {
+	if meta.GetExternalName(cr) == "" {
 		return managed.ExternalObservation{}, nil
 	}
 	cr.SetConditions(xpv2.Available())
@@ -152,10 +150,7 @@ func (e *external) set(ctx context.Context, cr *v1alpha1.BotManagement) error {
 	if err := e.observe(ctx, cr); err != nil {
 		return err
 	}
-	p := cr.Spec.ForProvider
-	if e.managed != nil {
-		p = *e.managed
-	}
+	p := reconciler.UserSet(cr.Spec.ForProvider, e.managed)
 	if len(drift(p, e.live.BotManagementFields)) == 0 {
 		return nil
 	}
@@ -206,15 +201,7 @@ func drift(p v1alpha1.BotManagementParameters, f cloudflare.BotManagementFields)
 func lateInitialize(p *v1alpha1.BotManagementParameters, f cloudflare.BotManagementFields) bool {
 	filled := reconciler.Fill(&p.FightMode, f.FightMode)
 	filled = reconciler.Fill(&p.EnableJS, f.EnableJS) || filled
-	filled = reconciler.Fill(&p.CrawlerProtection, oneOf(f.CrawlerProtection, crawlerProtections)) || filled
-	filled = reconciler.Fill(&p.AIBotsProtection, oneOf(f.AIBotsProtection, aiBotsProtections)) || filled
-	return reconciler.Fill(&p.AITraining, oneOf(f.AITraining, aiTrainings)) || filled
-}
-
-// oneOf returns v when it is one of the allowed values, else nil.
-func oneOf(v *string, allowed []string) *string {
-	if v == nil || !slices.Contains(allowed, *v) {
-		return nil
-	}
-	return v
+	filled = reconciler.Fill(&p.CrawlerProtection, reconciler.OneOf(f.CrawlerProtection, crawlerProtections)) || filled
+	filled = reconciler.Fill(&p.AIBotsProtection, reconciler.OneOf(f.AIBotsProtection, aiBotsProtections)) || filled
+	return reconciler.Fill(&p.AITraining, reconciler.OneOf(f.AITraining, aiTrainings)) || filled
 }
