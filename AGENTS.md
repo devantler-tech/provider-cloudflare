@@ -75,9 +75,13 @@ base URL's scheme and host; the HTTP client refuses redirects; SDK retries are o
   `writeConnectionSecretToRef`. `TestSecretsNeverLeak`, `TestDefinitionErrors` and
   `TestCreateNeedsAConnectionSecret` guard it.
 - **Existing objects are adopted, never created again.** Every kind finds its object by the name in
-  its spec, not by the external-name annotation, so `[Observe]` works without the annotation and a
-  retry after a lost `Create` adopts what it made (`WithDeterministicExternalName`). An annotation that
-  differs from the spec is an error that does not repeat it.
+  its spec, not by the external-name annotation, and an annotation that differs from the spec is an
+  error that does not repeat it. The zone, R2 and token kinds work with `[Observe]` without the
+  annotation, and a retry after a lost `Create` adopts what it made
+  (`WithDeterministicExternalName`). A `ZoneSetting` or `BotManagement` is never created, so the
+  annotation is what says it is managed: to only observe one, set it yourself, to the setting ID or
+  the zone name. Without it, `Observe` reads the live values but reports that the object does not
+  exist, as the README says.
 - **Namespaces not in `spec.allowedNamespaces` are refused before anything else.** `NewClient`
   (`internal/controller/reconciler/reconciler.go`) checks the allow-list before tracking usage,
   reading the Secret or calling Cloudflare. `TestNewClient` and `TestConnectRefusesBeforeAnyCall`
