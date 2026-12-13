@@ -91,7 +91,7 @@ func TestFindDNSRecord(t *testing.T) {
 			for _, r := range tc.records {
 				ids = append(ids, srv.AddRecord(z, r).ID)
 			}
-			got, err := c.FindDNSRecord(context.Background(), z.ID, zone, typeCNAME)
+			got, err := c.FindDNSRecord(context.Background(), z.ID, zone, typeCNAME, nil)
 			if tc.wantErr {
 				var e *AmbiguousDNSRecordError
 				if !errors.As(err, &e) || e.Count != 2 || !strings.Contains(err.Error(), "crossplane.io/external-name") {
@@ -351,7 +351,7 @@ func TestDNSRecordErrorsAreSanitized(t *testing.T) {
 			return err
 		}},
 		"Find": {http.MethodGet, recordsPath(z.ID), func() error {
-			_, err := c.FindDNSRecord(context.Background(), z.ID, zone, typeCNAME)
+			_, err := c.FindDNSRecord(context.Background(), z.ID, zone, typeCNAME, nil)
 			return err
 		}},
 		"Create": {http.MethodPost, recordsPath(z.ID), func() error {

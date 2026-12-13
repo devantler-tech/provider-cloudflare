@@ -68,7 +68,8 @@ base URL's scheme and host; the HTTP client refuses redirects; SDK retries are o
   `TestTokenResponseErrorsNeverQuoteTheValue`, `TestZoneID`, every controller test's `noZoneID` check
   and each new kind's `TestIDsNeverLeak` (`TestDomainAndIDsNeverLeak`, `TestSecretsNeverLeak`) guard it,
   each with a negative control. A `DNSRecord` is the one kind whose external name is an ID, the
-  record's: it is in the annotation only, never in the status, an event or an error, and the client
+  record's: it is in the annotation, which crossplane-runtime copies onto the resource's events as
+  it does every kind's external name, and never in the status or an error. The client
   refuses one that is not 32 lowercase hex digits before any request (`ErrNotARecordID`), because
   the SDK puts it into the request path unescaped. `TestDNSRecordErrorsAreSanitized` and the
   `dnsrecord` package's `TestIDsNeverLeak` guard it.
@@ -90,8 +91,13 @@ base URL's scheme and host; the HTTP client refuses redirects; SDK retries are o
   of another name or type is an error; it adopts by name and type without an annotation only when
   exactly one record of that name and type exists; otherwise it needs the external-name annotation.
   Adopting records the ID as the external name, saved by the late-initialize update or, with
-  `[Observe]`, by the update that adds the finalizer, and writes nothing to Cloudflare. A retry
-  after a lost `Create` adopts the record it made the same way. `TestObserve`,
+  `[Observe]`, by the update that adds the finalizer, and writes nothing to Cloudflare. If the
+  annotation is removed later under `[Observe]`, the record is looked up by name and type on every
+  reconcile; a second record of that name and type is then an error that changes nothing, and
+  setting the annotation again ends it. A retry after a lost `Create` adopts the record it made the
+  same way. When the record the annotation names is gone, only the one record of the spec's name,
+  type and content is adopted: a record with other content may be another `DNSRecord`'s in the
+  same set. `TestObserve`,
   `TestCreateLostAnswerIsAdopted` and `TestReconcileAdoptsWithoutChanging` guard it.
 - **Namespaces not in `spec.allowedNamespaces` are refused before anything else.** `NewClient`
   (`internal/controller/reconciler/reconciler.go`) checks the allow-list before tracking usage,

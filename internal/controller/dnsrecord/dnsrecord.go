@@ -85,7 +85,9 @@ type external struct {
 
 // Observe reads the record that the external name, its ID, names, or
 // without one looks the record up by its name and type, and adopts it when
-// the zone has exactly one: it records its ID as the external name.
+// the zone has exactly one: it records its ID as the external name. When the
+// record the external name names is gone, it adopts the zone's one record of
+// the spec's name, type and content instead (see find).
 func (e *external) Observe(ctx context.Context, cr *v1alpha1.DNSRecord) (managed.ExternalObservation, error) {
 	p := &cr.Spec.ForProvider
 	zoneID, err := e.client.ZoneID(ctx, p.ZoneName)
@@ -102,7 +104,7 @@ func (e *external) Observe(ctx context.Context, cr *v1alpha1.DNSRecord) (managed
 		return managed.ExternalObservation{}, err
 	}
 	e.record = r
-	adopted := meta.GetExternalName(cr) == ""
+	adopted := meta.GetExternalName(cr) != r.ID
 	if adopted {
 		meta.SetExternalName(cr, r.ID)
 	}
@@ -127,17 +129,22 @@ func (e *external) Observe(ctx context.Context, cr *v1alpha1.DNSRecord) (managed
 
 // find returns the record that the external name names, or without one the
 // zone's one record of the spec's name and type, or nil when there is none.
-// A record the external name names must have the spec's name and type.
+// A record the external name names must have the spec's name and type. When
+// that record is gone, the zone's one record of the spec's name, type and
+// content is returned instead: a create whose response was lost made it, and
+// it must be adopted rather than made again. A record with other content may
+// belong to another DNSRecord of the same set, so it is never taken.
 func (e *external) find(ctx context.Context, cr *v1alpha1.DNSRecord) (*cloudflare.DNSRecord, error) {
 	p := cr.Spec.ForProvider
 	id := meta.GetExternalName(cr)
 	if id == "" {
-		r, err := e.client.FindDNSRecord(ctx, e.zoneID, p.Name, p.Type)
+		r, err := e.client.FindDNSRecord(ctx, e.zoneID, p.Name, p.Type, nil)
 		return r, errors.Wrap(err, errFind)
 	}
 	r, err := e.client.GetDNSRecord(ctx, e.zoneID, id)
 	if cloudflare.IsNotFound(err) {
-		return nil, nil
+		r, err := e.client.FindDNSRecord(ctx, e.zoneID, p.Name, p.Type, &p.Content)
+		return r, errors.Wrap(err, errFind)
 	}
 	if err != nil {
 		return nil, errors.Wrap(err, errGet)

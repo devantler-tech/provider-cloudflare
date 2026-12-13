@@ -111,8 +111,9 @@ func (c *Client) GetDNSRecord(ctx context.Context, zoneID, id string) (*DNSRecor
 }
 
 // FindDNSRecord returns the zone's one DNS record of the name and type, or
-// nil when it has none. Several are an AmbiguousDNSRecordError.
-func (c *Client) FindDNSRecord(ctx context.Context, zoneID, name, typ string) (*DNSRecord, error) {
+// nil when it has none. With a content, only records with that content count.
+// Several are an AmbiguousDNSRecordError.
+func (c *Client) FindDNSRecord(ctx context.Context, zoneID, name, typ string, content *string) (*DNSRecord, error) {
 	var found []*DNSRecord
 	for page, last := 1, false; !last; page++ {
 		if page > maxRecordPages {
@@ -124,7 +125,11 @@ func (c *Client) FindDNSRecord(ctx context.Context, zoneID, name, typ string) (*
 		if err != nil {
 			return nil, err
 		}
-		found = append(found, matches...)
+		for _, m := range matches {
+			if content == nil || m.Content == *content {
+				found = append(found, m)
+			}
+		}
 	}
 	switch len(found) {
 	case 0:

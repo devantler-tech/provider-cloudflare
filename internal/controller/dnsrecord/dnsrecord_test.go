@@ -73,11 +73,18 @@ func TestObserve(t *testing.T) {
 		wantAdopted  bool
 		wantErr      string
 	}{
-		"NoRecord":            {records: []cloudflaretest.Record{other}, externalName: -1},
-		"AdoptsTheOneRecord":  {records: []cloudflaretest.Record{other, apex()}, externalName: -1, wantExists: true, wantAdopted: true},
-		"ByID":                {records: []cloudflaretest.Record{other, apex()}, externalName: 1, wantExists: true},
-		"ByIDMissing":         {records: []cloudflaretest.Record{other, apex()}, externalName: -2},
-		"ByIDOfAnotherRecord": {records: []cloudflaretest.Record{other, apex()}, externalName: 0, wantErr: `names the TXT record "example.com", not this DNSRecord's CNAME record "example.com"`},
+		"NoRecord":           {records: []cloudflaretest.Record{other}, externalName: -1},
+		"AdoptsTheOneRecord": {records: []cloudflaretest.Record{other, apex()}, externalName: -1, wantExists: true, wantAdopted: true},
+		"ByID":               {records: []cloudflaretest.Record{other, apex()}, externalName: 1, wantExists: true},
+		// The record the annotation names is gone: a record of the same name,
+		// type and content is the one a lost create made, so it is adopted.
+		"ByIDMissingAdoptsTheSameContent": {records: []cloudflaretest.Record{other, apex()}, externalName: -2, wantExists: true, wantAdopted: true},
+		"ByIDMissingNotOtherContent": {
+			records:      []cloudflaretest.Record{other, {Name: zoneName, Type: typeCNAME, Content: "other.example.net", TTL: 1}},
+			externalName: -2,
+		},
+		"ByIDMissingSeveralWithTheSameContent": {records: []cloudflaretest.Record{apex(), apex()}, externalName: -2, wantErr: "crossplane.io/external-name"},
+		"ByIDOfAnotherRecord":                  {records: []cloudflaretest.Record{other, apex()}, externalName: 0, wantErr: `names the TXT record "example.com", not this DNSRecord's CNAME record "example.com"`},
 		"SeveralRecords": {
 			records:      []cloudflaretest.Record{apex(), {Name: zoneName, Type: typeCNAME, Content: "other.example.net", TTL: 1}},
 			externalName: -1, wantErr: "crossplane.io/external-name",
