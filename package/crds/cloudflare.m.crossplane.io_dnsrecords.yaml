@@ -1,0 +1,350 @@
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  annotations:
+    controller-gen.kubebuilder.io/version: v0.20.0
+  name: dnsrecords.cloudflare.m.crossplane.io
+spec:
+  group: cloudflare.m.crossplane.io
+  names:
+    categories:
+    - crossplane
+    - managed
+    - cloudflare
+    kind: DNSRecord
+    listKind: DNSRecordList
+    plural: dnsrecords
+    singular: dnsrecord
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .status.conditions[?(@.type=='Ready')].status
+      name: READY
+      type: string
+    - jsonPath: .status.conditions[?(@.type=='Synced')].status
+      name: SYNCED
+      type: string
+    - jsonPath: .spec.forProvider.name
+      name: NAME
+      type: string
+    - jsonPath: .spec.forProvider.type
+      name: TYPE
+      type: string
+    - jsonPath: .status.atProvider.content
+      name: CONTENT
+      priority: 1
+      type: string
+    - jsonPath: .metadata.annotations.crossplane\.io/external-name
+      name: EXTERNAL-NAME
+      type: string
+    - jsonPath: .metadata.creationTimestamp
+      name: AGE
+      type: date
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        description: |-
+          A DNSRecord is a DNS record of a Cloudflare zone. Its external name is the
+          record's Cloudflare ID. Without one, the provider adopts the zone's record
+          of the same name and type when there is exactly one, and creates the
+          record when there is none; with several, set the
+          crossplane.io/external-name annotation to the ID of the one to manage.
+          Deleting a DNSRecord, when the management policies include Delete,
+          deletes the record from Cloudflare.
+        properties:
+          apiVersion:
+            description: |-
+              APIVersion defines the versioned schema of this representation of an object.
+              Servers should convert recognized schemas to the latest internal value, and
+              may reject unrecognized values.
+              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources
+            type: string
+          kind:
+            description: |-
+              Kind is a string value representing the REST resource this object represents.
+              Servers may infer this from the endpoint the client submits requests to.
+              Cannot be updated.
+              In CamelCase.
+              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds
+            type: string
+          metadata:
+            type: object
+          spec:
+            description: A DNSRecordSpec defines the desired state of a DNSRecord.
+            properties:
+              forProvider:
+                description: DNSRecordParameters are the configurable fields of a
+                  DNSRecord.
+                properties:
+                  comment:
+                    description: |-
+                      Comment is a note on the record, which has no effect on DNS. Empty
+                      means no comment. Left unset, it is not managed.
+                    maxLength: 500
+                    type: string
+                  content:
+                    description: |-
+                      Content is the record's content exactly as Cloudflare stores and
+                      reports it: an IPv4 address for A, an IPv6 address for AAAA, a host
+                      name for CNAME and MX, and the text, with its quotes, for TXT.
+                    maxLength: 4096
+                    minLength: 1
+                    type: string
+                  flattenCname:
+                    description: |-
+                      FlattenCNAME is a CNAME record's flatten_cname setting: whether
+                      Cloudflare answers with the addresses the target resolves to instead
+                      of the CNAME. Only CNAME records that are not proxied take it.
+                      Left unset, it is not managed.
+                    type: boolean
+                  name:
+                    description: |-
+                      Name is the record's full name: the zone name itself, such as
+                      example.com, or a name under it, such as www.example.com,
+                      _dmarc.example.com or *.example.com. Immutable.
+                    maxLength: 253
+                    minLength: 1
+                    pattern: ^(\*\.)?([_a-z0-9]([-_a-z0-9]*[_a-z0-9])?\.)*[a-z0-9]([-a-z0-9]*[a-z0-9])?$
+                    type: string
+                    x-kubernetes-validations:
+                    - message: spec.forProvider.name is immutable
+                      rule: self == oldSelf
+                  priority:
+                    description: |-
+                      Priority is an MX record's priority: lower is preferred. Only MX
+                      records take it. Left unset, it is not managed.
+                    format: int64
+                    maximum: 65535
+                    minimum: 0
+                    type: integer
+                  proxied:
+                    description: |-
+                      Proxied is whether the record's traffic goes through Cloudflare; only
+                      A, AAAA and CNAME records can be proxied. Left unset, it is not
+                      managed: a new record gets Cloudflare's default, and with the
+                      LateInitialize management policy the live value is copied into the
+                      spec.
+                    type: boolean
+                  ttl:
+                    description: |-
+                      TTL is the record's time to live in seconds: 1 means automatic,
+                      otherwise 60 to 86400, or from 30 on Enterprise zones. A proxied
+                      record's TTL is always 1. Left unset, it is not managed: a new record
+                      is created with 1, and with the LateInitialize management policy the
+                      live TTL is copied into the spec.
+                    format: int64
+                    maximum: 86400
+                    minimum: 1
+                    type: integer
+                    x-kubernetes-validations:
+                    - message: spec.forProvider.ttl must be 1 (automatic) or 30 to
+                        86400 seconds
+                      rule: self == 1 || self >= 30
+                  type:
+                    description: Type is the record's type. Immutable.
+                    enum:
+                    - A
+                    - AAAA
+                    - CNAME
+                    - MX
+                    - TXT
+                    type: string
+                    x-kubernetes-validations:
+                    - message: spec.forProvider.type is immutable
+                      rule: self == oldSelf
+                  zoneName:
+                    description: |-
+                      ZoneName is the name of the zone that holds the record, such as
+                      example.com. The provider looks the zone up by name with the API
+                      token, so no zone ID is ever written down. Exactly one zone of that
+                      name must be visible to the token. Immutable.
+                    maxLength: 253
+                    minLength: 1
+                    pattern: ^([a-z0-9]([-a-z0-9]*[a-z0-9])?\.)+[a-z0-9]([-a-z0-9]*[a-z0-9])?$
+                    type: string
+                    x-kubernetes-validations:
+                    - message: spec.forProvider.zoneName is immutable
+                      rule: self == oldSelf
+                required:
+                - content
+                - name
+                - type
+                - zoneName
+                type: object
+                x-kubernetes-validations:
+                - message: spec.forProvider.name must be spec.forProvider.zoneName
+                    or a name under it
+                  rule: self.name == self.zoneName || self.name.endsWith('.' + self.zoneName)
+                - message: spec.forProvider.priority is only for MX records
+                  rule: '!has(self.priority) || self.type == ''MX'''
+                - message: spec.forProvider.flattenCname is only for CNAME records
+                  rule: '!has(self.flattenCname) || self.type == ''CNAME'''
+                - message: only A, AAAA and CNAME records can be proxied
+                  rule: '!has(self.proxied) || !self.proxied || self.type in [''A'',
+                    ''AAAA'', ''CNAME'']'
+                - message: the ttl of a proxied record is 1 (automatic)
+                  rule: '!has(self.proxied) || !self.proxied || !has(self.ttl) ||
+                    self.ttl == 1'
+                - message: 'a proxied CNAME record cannot set flattenCname to true:
+                    Cloudflare always flattens it'
+                  rule: '!has(self.proxied) || !self.proxied || !has(self.flattenCname)
+                    || !self.flattenCname'
+              managementPolicies:
+                default:
+                - '*'
+                description: |-
+                  THIS IS A BETA FIELD. It is on by default but can be opted out
+                  through a Crossplane feature flag.
+                  ManagementPolicies specify the array of actions Crossplane is allowed to
+                  take on the managed and external resources.
+                  See the design doc for more information: https://github.com/crossplane/crossplane/blob/499895a25d1a1a0ba1604944ef98ac7a1a71f197/design/design-doc-observe-only-resources.md?plain=1#L223
+                  and this one: https://github.com/crossplane/crossplane/blob/444267e84783136daa93568b364a5f01228cacbe/design/one-pager-ignore-changes.md
+                items:
+                  description: |-
+                    A ManagementAction represents an action that the Crossplane controllers
+                    can take on an external resource.
+                  enum:
+                  - Observe
+                  - Create
+                  - Update
+                  - Delete
+                  - LateInitialize
+                  - '*'
+                  type: string
+                type: array
+              providerConfigRef:
+                default:
+                  kind: ClusterProviderConfig
+                  name: default
+                description: |-
+                  ProviderConfigReference specifies how the provider that will be used to
+                  create, observe, update, and delete this managed resource should be
+                  configured.
+                properties:
+                  kind:
+                    description: Kind of the referenced object.
+                    type: string
+                  name:
+                    description: Name of the referenced object.
+                    type: string
+                required:
+                - kind
+                - name
+                type: object
+              writeConnectionSecretToRef:
+                description: |-
+                  WriteConnectionSecretToReference specifies the namespace and name of a
+                  Secret to which any connection details for this managed resource should
+                  be written. Connection details frequently include the endpoint, username,
+                  and password required to connect to the managed resource.
+                properties:
+                  name:
+                    description: Name of the secret.
+                    type: string
+                required:
+                - name
+                type: object
+            required:
+            - forProvider
+            type: object
+          status:
+            description: A DNSRecordStatus represents the observed state of a DNSRecord.
+            properties:
+              atProvider:
+                description: |-
+                  DNSRecordObservation is the observed state of a DNSRecord. It never holds
+                  the zone ID or the account ID.
+                properties:
+                  comment:
+                    description: Comment is the record's comment, if it has one.
+                    type: string
+                  content:
+                    description: Content is the record's live content.
+                    type: string
+                  flattenCname:
+                    description: |-
+                      FlattenCNAME is a CNAME record's flatten_cname setting, when
+                      Cloudflare reports it.
+                    type: boolean
+                  priority:
+                    description: Priority is an MX record's priority.
+                    format: int64
+                    type: integer
+                  proxied:
+                    description: Proxied is whether the record is proxied.
+                    type: boolean
+                  ttl:
+                    description: TTL is the record's live time to live in seconds;
+                      1 means automatic.
+                    format: int64
+                    type: integer
+                type: object
+              conditions:
+                description: Conditions of the resource.
+                items:
+                  description: A Condition that may apply to a resource.
+                  properties:
+                    lastTransitionTime:
+                      description: |-
+                        LastTransitionTime is the last time this condition transitioned from one
+                        status to another.
+                      format: date-time
+                      type: string
+                    message:
+                      description: |-
+                        A Message containing details about this condition's last transition from
+                        one status to another, if any.
+                      type: string
+                    observedGeneration:
+                      description: |-
+                        ObservedGeneration represents the .metadata.generation that the condition was set based upon.
+                        For instance, if .metadata.generation is currently 12, but the .status.conditions[x].observedGeneration is 9, the condition is out of date
+                        with respect to the current state of the instance.
+                      format: int64
+                      type: integer
+                    reason:
+                      description: A Reason for this condition's last transition from
+                        one status to another.
+                      type: string
+                    status:
+                      description: Status of this condition; is it currently True,
+                        False, or Unknown?
+                      type: string
+                    type:
+                      description: |-
+                        Type of this condition. At most one of each condition type may apply to
+                        a resource at any point in time.
+                      type: string
+                  required:
+                  - lastTransitionTime
+                  - reason
+                  - status
+                  - type
+                  type: object
+                type: array
+                x-kubernetes-list-map-keys:
+                - type
+                x-kubernetes-list-type: map
+              lastHandledReconcileAt:
+                description: |-
+                  LastHandledReconcileAt holds the value of the most recent
+                  reconcile-requested-at annotation token that the controller has
+                  processed. Users can compare this to the annotation to determine
+                  whether a reconcile request has been handled.
+                type: string
+              observedGeneration:
+                description: |-
+                  ObservedGeneration is the latest metadata.generation
+                  which resulted in either a ready state, or stalled due to error
+                  it can not recover from without human intervention.
+                format: int64
+                type: integer
+            type: object
+        required:
+        - spec
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}

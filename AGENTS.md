@@ -9,12 +9,13 @@ discipline); the rules below are what's **specific to this repo**.
 ## What this repo is
 
 A native [Crossplane](https://crossplane.io) provider for [Cloudflare](https://www.cloudflare.com)
-zones, zone settings, bot management, R2 buckets and account API tokens. It manages eight namespaced
-kinds in the API group `cloudflare.m.crossplane.io`, version `v1alpha1`: `Zone`, `ZoneSetting`,
-`BotManagement`, `R2Bucket`, `R2BucketLock`, `R2BucketLifecycle`, `R2ManagedDomain` and
-`AccountToken`, so a GitOps repository can declare them instead of an OpenTofu stack. It is
-hand-written Go on [crossplane-runtime](https://github.com/crossplane/crossplane-runtime) v2,
-adapted from `devantler-tech/provider-anthropic`: no Upjet and no Terraform. It calls the Cloudflare API through
+zones, zone settings, bot management, DNS records, R2 buckets and account API tokens. It manages nine
+namespaced kinds in the API group `cloudflare.m.crossplane.io`, version `v1alpha1`: `Zone`,
+`ZoneSetting`, `BotManagement`, `DNSRecord`, `R2Bucket`, `R2BucketLock`, `R2BucketLifecycle`,
+`R2ManagedDomain` and `AccountToken`, so a GitOps repository can declare them instead of an
+OpenTofu stack. It is hand-written Go on
+[crossplane-runtime](https://github.com/crossplane/crossplane-runtime) v2, adapted from
+`devantler-tech/provider-anthropic`: no Upjet and no Terraform. It calls the Cloudflare API through
 the official SDK, `github.com/cloudflare/cloudflare-go/v7`.
 
 ## Repository layout
@@ -66,7 +67,12 @@ base URL's scheme and host; the HTTP client refuses redirects; SDK retries are o
   `TestR2ErrorsAreSanitized`, `TestTokenWriteErrorsDropTheMessage`,
   `TestTokenResponseErrorsNeverQuoteTheValue`, `TestZoneID`, every controller test's `noZoneID` check
   and each new kind's `TestIDsNeverLeak` (`TestDomainAndIDsNeverLeak`, `TestSecretsNeverLeak`) guard it,
-  each with a negative control.
+  each with a negative control. A `DNSRecord` is the one kind whose external name is an ID, the
+  record's: it is in the annotation, which crossplane-runtime copies onto the resource's events as
+  it does every kind's external name, and never in the status or an error. The client
+  refuses one that is not 32 lowercase hex digits before any request (`ErrNotARecordID`), because
+  the SDK puts it into the request path unescaped. `TestDNSRecordErrorsAreSanitized` and the
+  `dnsrecord` package's `TestIDsNeverLeak` guard it.
 - **An `AccountToken`'s definition never leaves its Secret.** Its policies, permission group IDs,
   resources and IP conditions are read from the Secret each reconcile and reach only the Cloudflare
   API: never the spec, status, `Diff`, an event, a condition, a log or an error. Definition errors are
@@ -74,14 +80,26 @@ base URL's scheme and host; the HTTP client refuses redirects; SDK retries are o
   created token goes only to the connection Secret (key `token`), and `Create` refuses without
   `writeConnectionSecretToRef`. `TestSecretsNeverLeak`, `TestDefinitionErrors` and
   `TestCreateNeedsAConnectionSecret` guard it.
-- **Existing objects are adopted, never created again.** Every kind finds its object by the name in
-  its spec, not by the external-name annotation, and an annotation that differs from the spec is an
-  error that does not repeat it. The zone, R2 and token kinds work with `[Observe]` without the
-  annotation, and a retry after a lost `Create` adopts what it made
+- **Existing objects are adopted, never created again.** Every kind but `DNSRecord` finds its object
+  by the name in its spec, not by the external-name annotation, and an annotation that differs from
+  the spec is an error that does not repeat it. The zone, R2 and token kinds work with `[Observe]`
+  without the annotation, and a retry after a lost `Create` adopts what it made
   (`WithDeterministicExternalName`). A `ZoneSetting` or `BotManagement` is never created, so the
   annotation is what says it is managed: to only observe one, set it yourself, to the setting ID or
   the zone name. Without it, `Observe` reads the live values but reports that the object does not
-  exist, as the README says.
+  exist, as the README says. A `DNSRecord` is found by the record ID in its annotation, and a record
+  of another name or type is an error; it adopts by name and type without an annotation only when
+  exactly one record of that name and type exists; otherwise it needs the external-name annotation.
+  Adopting records the ID as the external name, saved by the late-initialize update or, with
+  `[Observe]`, by the update that adds the finalizer, and writes nothing to Cloudflare. If the
+  annotation is removed later under `[Observe]`, the record is looked up by name and type on every
+  reconcile; a second record of that name and type is then an error that changes nothing, and
+  setting the annotation again ends it. A retry after a lost `Create` adopts the record it made the
+  same way. When the record the annotation names is gone, only the one record of the spec's name,
+  type and content is adopted: a record with other content may be another `DNSRecord`'s in the
+  same set. A `DNSRecord` being deleted never adopts this way, so it cannot delete another's
+  record (`TestObserveDeleted`). `TestObserve`,
+  `TestCreateLostAnswerIsAdopted` and `TestReconcileAdoptsWithoutChanging` guard it.
 - **Namespaces not in `spec.allowedNamespaces` are refused before anything else.** `NewClient`
   (`internal/controller/reconciler/reconciler.go`) checks the allow-list before tracking usage,
   reading the Secret or calling Cloudflare. `TestNewClient` and `TestConnectRefusesBeforeAnyCall`
@@ -93,7 +111,8 @@ base URL's scheme and host; the HTTP client refuses redirects; SDK retries are o
   and the finalizer comes off even when the zone or token is gone. `TestObserveDeleted` and
   `TestDeleteIsANoOp` guard it.
 - **The other kinds delete for real, and only with the `Delete` management policy.** Their `Connector`
-  sets `Deletes: true`. A `Zone`, `R2Bucket` or `AccountToken` is deleted; an `R2BucketLock` or
+  sets `Deletes: true`. A `Zone`, `DNSRecord`, `R2Bucket` or `AccountToken` is deleted (a record
+  that is gone already counts as deleted); an `R2BucketLock` or
   `R2BucketLifecycle` puts an empty rule set; an `R2ManagedDomain` turns public access off. While
   being deleted, each still exists until that is done (a lock or lifecycle while it has rules, a
   managed domain while enabled), and an `AccountToken` does not read its Secret.
@@ -105,10 +124,14 @@ base URL's scheme and host; the HTTP client refuses redirects; SDK retries are o
   manage (`ai_bots_migration_opt_out`, `bot_preference_sync_enabled`, …) keep their values. Both
   re-read the live state right before writing. An `AccountToken` compares only what its definition
   sets, lists in any order, and keeps the live name, status and unset condition and dates on update.
-  `Update` uses the spec as it was before `Observe` late-initialized it (`Zone.type`,
-  `R2Bucket.storageClass`). `TestCreate`, `TestUpdateSendsOnlyUserSetFields`, `TestBotManagement`,
+  A `DNSRecord` sends in its `PATCH` only the drifted fields its spec sets, and `flattenCname` inside
+  the live `settings` object, so the record's other settings keep their values. `Update` uses the
+  spec as it was before `Observe` late-initialized it (`Zone.type`, `R2Bucket.storageClass`,
+  `DNSRecord.ttl` and `proxied`). `TestCreate`, `TestUpdateSendsOnlyUserSetFields`, `TestBotManagement`,
   `TestMatchesAndMerged` and `TestSameDefinitionIgnoresWhatCloudflareAdds` guard it.
-- **Late initialization copies only values the CRD accepts.** `TestObserveLateInitializes` guards it.
+- **Late initialization copies only values the CRD accepts.** A `DNSRecord` copies neither `ttl` nor
+  `proxied` when the spec would then break a CEL rule, such as a proxied record with a TTL other
+  than 1. `TestObserveLateInitializes` guards it.
 
 ## Cloudflare API behaviour the code assumes
 
@@ -136,6 +159,18 @@ Not confirmed by the documentation; each is handled defensively and mirrored by 
   and returns server-side fields (`id`s of policies, permission group names, `meta`) and normalized IP
   ranges, which the comparison ignores. `PUT` of a token replaces its definition; the provider sends
   the live name and status. The fake reverses lists and adds those fields.
+- `PATCH /zones/{zone_id}/dns_records/{dns_record_id}` takes a partial body: the fields it leaves out
+  keep their values, and name and type are not required. A `settings` object in it may replace the
+  whole settings object, so the provider sends the live settings with `flatten_cname` changed. The
+  fake applies only the fields sent and replaces `settings` whole.
+- A proxied record's TTL is always 1 (automatic), and only `A`, `AAAA` and `CNAME` records can be
+  proxied; a proxied `CNAME` is always flattened, so `flatten_cname: true` is refused while proxied.
+  A DNS-only record's TTL is 60 to 86400 seconds, 30 on Enterprise, and the CRD accepts 30. The
+  fake forces TTL 1 when proxied and refuses the rest.
+- `GET /zones/{zone_id}/dns_records?name.exact=…&type=…` matches the name exactly, but the client
+  checks name (ignoring case) and type again; the list is paged (100 per page, at most 10 pages).
+  A record's `comment` is `null` without one, `priority` only means something for `MX`, and a record
+  ID is 32 lowercase hex digits.
 
 ## Validate before every PR
 
@@ -169,7 +204,8 @@ discipline live in the monorepo root `AGENTS.md`.
 Repo-specific watch-list for the daily engineer:
 
 - **Track the SDK and the API.** When `cloudflare-go` ships a release, check the zone, account, zone
-  settings, bot management, R2 (buckets, locks, lifecycle, managed domain) and account token services,
+  settings, bot management, DNS records, R2 (buckets, locks, lifecycle, managed domain) and account
+  token services,
   the bot management fields and their enums (the CRD enums of `crawlerProtection`,
   `aiBotsProtection` and `aiTraining` mirror the SDK's), the R2 enums (jurisdictions, location hints,
   storage classes), and whether `NewClient` still reads the environment; confirm or retire the

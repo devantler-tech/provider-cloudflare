@@ -1,0 +1,30 @@
+---
+# Manages the apex record example.com CNAME www.example.com, proxied. The
+# provider finds the zone by name, so no zone ID is written down.
+#
+# The external name (the crossplane.io/external-name annotation) is the
+# record's Cloudflare ID. It is left unset here, so the provider looks the
+# record up by its name and type: exactly one such record is adopted as it is
+# and its ID recorded; none is created (when the management policies include
+# Create); several is an error until you set the annotation to the ID of the
+# one to manage.
+#
+# A proxied record's ttl is always 1, automatic. Fields left unset, such as
+# comment or flattenCname, are not managed.
+#
+# The management policies below never delete the record. With Delete in them,
+# deleting this resource deletes the record from Cloudflare.
+apiVersion: cloudflare.m.crossplane.io/v1alpha1
+kind: DNSRecord
+metadata:
+  name: example-com-apex
+  namespace: cloudflare-admin
+spec:
+  managementPolicies: ["Observe", "Create", "Update", "LateInitialize"]
+  forProvider:
+    zoneName: example.com
+    name: example.com
+    type: CNAME
+    content: www.example.com
+    proxied: true
+    ttl: 1

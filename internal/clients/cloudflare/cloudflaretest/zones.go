@@ -68,6 +68,7 @@ func (s *Server) createZone(w http.ResponseWriter, r *http.Request) {
 	z := &Zone{
 		ID: fmt.Sprintf("%032x", 0xc0ffee000+s.seq), Name: body.Name, Status: "pending", Type: body.Type,
 		NameServers: nameServers, Settings: map[string]*Setting{}, BotManagement: map[string]any{},
+		Records: map[string]*Record{},
 	}
 	s.Zones[z.ID] = z
 	writeResult(w, zoneJSONOf(z))

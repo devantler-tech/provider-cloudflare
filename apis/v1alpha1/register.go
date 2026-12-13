@@ -104,6 +104,13 @@ var (
 	AccountTokenGroupVersionKind = SchemeGroupVersion.WithKind(AccountTokenKind)
 )
 
+// DNSRecord type metadata.
+var (
+	DNSRecordKind             = reflect.TypeOf(DNSRecord{}).Name()
+	DNSRecordGroupKind        = schema.GroupKind{Group: Group, Kind: DNSRecordKind}.String()
+	DNSRecordGroupVersionKind = SchemeGroupVersion.WithKind(DNSRecordKind)
+)
+
 func init() {
 	SchemeBuilder.Register(&ProviderConfig{}, &ProviderConfigList{})
 	SchemeBuilder.Register(&ProviderConfigUsage{}, &ProviderConfigUsageList{})
@@ -116,4 +123,5 @@ func init() {
 	SchemeBuilder.Register(&R2BucketLifecycle{}, &R2BucketLifecycleList{})
 	SchemeBuilder.Register(&R2ManagedDomain{}, &R2ManagedDomainList{})
 	SchemeBuilder.Register(&AccountToken{}, &AccountTokenList{})
+	SchemeBuilder.Register(&DNSRecord{}, &DNSRecordList{})
 }

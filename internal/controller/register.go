@@ -13,6 +13,7 @@ import (
 	"github.com/devantler-tech/provider-cloudflare/internal/controller/accounttoken"
 	"github.com/devantler-tech/provider-cloudflare/internal/controller/botmanagement"
 	"github.com/devantler-tech/provider-cloudflare/internal/controller/config"
+	"github.com/devantler-tech/provider-cloudflare/internal/controller/dnsrecord"
 	"github.com/devantler-tech/provider-cloudflare/internal/controller/r2bucket"
 	"github.com/devantler-tech/provider-cloudflare/internal/controller/r2bucketlifecycle"
 	"github.com/devantler-tech/provider-cloudflare/internal/controller/r2bucketlock"
@@ -36,6 +37,7 @@ func SetupGated(mgr ctrl.Manager, o controller.Options, s cloudflare.Settings) e
 		r2bucketlifecycle.SetupGated,
 		r2manageddomain.SetupGated,
 		accounttoken.SetupGated,
+		dnsrecord.SetupGated,
 	} {
 		if err := setup(mgr, o, s); err != nil {
 			return err
