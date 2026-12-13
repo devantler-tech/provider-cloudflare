@@ -75,6 +75,9 @@ func (e *external[T, R]) Observe(ctx context.Context, cr T) (managed.ExternalObs
 	}
 	live, err := k.Get(e.client, ctx, b.BucketName, b.Jurisdiction)
 	if cloudflare.IsNotFound(err) {
+		// The bucket is gone, so it has no rules. On any other error the
+		// live rules are unknown and the status keeps the last ones read.
+		e.setRuleIDs(cr, nil)
 		return managed.ExternalObservation{}, nil
 	}
 	if err != nil {

@@ -86,6 +86,9 @@ func TestObserve(t *testing.T) {
 				live(t, srv, srv.AddBucket(bucketName, "default"), liveRules)
 			}
 			cr := newCR(tc.rules...)
+			// A status from an earlier reconcile, which must not outlive
+			// the bucket.
+			cr.Status.AtProvider.RuleIDs = []string{"stale"}
 			obs, err := NewExternal(c).Observe(context.Background(), cr)
 			if err != nil {
 				t.Fatal(err)
@@ -101,6 +104,9 @@ func TestObserve(t *testing.T) {
 				t.Errorf("Observe() sent %+v", w)
 			}
 			if !tc.wantExists {
+				if len(cr.Status.AtProvider.RuleIDs) != 0 {
+					t.Errorf("status.atProvider.ruleIds = %v without a bucket, want none", cr.Status.AtProvider.RuleIDs)
+				}
 				return
 			}
 			if diff := cmp.Diff([]string{"forever", "keep-30d", "until-2030"}, cr.Status.AtProvider.RuleIDs); diff != "" {

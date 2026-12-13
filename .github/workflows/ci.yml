@@ -88,8 +88,14 @@ jobs:
       # 6 GB at most. Every package is still linted with the same config.
       - name: Lint
         run: |
+          # A failed package list must fail the job, never lint nothing.
+          dirs=$(go list -f '{{.Dir}}' ./...) || exit 1
+          if [ -z "$dirs" ]; then
+            echo "::error::go list found no packages to lint"
+            exit 1
+          fi
           status=0
-          for dir in $(go list -f '{{.Dir}}' ./...); do
+          for dir in $dirs; do
             echo "::group::golangci-lint ${dir#"$PWD"/}"
             golangci-lint run "$dir" || status=1
             echo "::endgroup::"
