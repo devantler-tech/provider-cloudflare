@@ -8,9 +8,34 @@ import (
 	"slices"
 	"time"
 
+	"github.com/crossplane/crossplane-runtime/v2/pkg/errors"
+	"github.com/crossplane/crossplane-runtime/v2/pkg/meta"
 	"github.com/crossplane/crossplane-runtime/v2/pkg/resource"
 	xpv2 "github.com/crossplane/crossplane/apis/v2/core/v2"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
+
+// CheckExternalName returns an error, the format msg of want, when mg has an
+// external name that is not want. Every kind's external name is the name its
+// spec holds, which Create records, so an annotation that names something
+// else must not be acted on.
+func CheckExternalName(mg metav1.Object, want, msg string) error {
+	if name := meta.GetExternalName(mg); name != "" && name != want {
+		return errors.Errorf(msg, want)
+	}
+	return nil
+}
+
+// UserSet returns the parameters the user set: kept, the copy of the spec
+// that Observe took before it late-initialized the spec, or the spec when
+// Observe kept none. Update compares and sends these, so that it never sends
+// a value that Observe copied from Cloudflare earlier in the same reconcile.
+func UserSet[P any](spec P, kept *P) P {
+	if kept != nil {
+		return *kept
+	}
+	return spec
+}
 
 // Same reports whether an optional spec field matches the observed value. An
 // unset field is not managed, so it always matches; a set field never

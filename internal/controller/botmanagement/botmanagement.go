@@ -82,15 +82,14 @@ func (e *external) Observe(ctx context.Context, cr *v1alpha1.BotManagement) (man
 		return managed.ExternalObservation{}, nil
 	}
 	p := &cr.Spec.ForProvider
-	name := meta.GetExternalName(cr)
-	if name != "" && name != p.ZoneName {
-		return managed.ExternalObservation{}, errors.Errorf(errExternalName, p.ZoneName)
+	if err := reconciler.CheckExternalName(cr, p.ZoneName, errExternalName); err != nil {
+		return managed.ExternalObservation{}, err
 	}
 	if err := e.observe(ctx, cr); err != nil {
 		return managed.ExternalObservation{}, err
 	}
 	e.managed = p.DeepCopy()
-	if name == "" {
+	if meta.GetExternalName(cr) == "" {
 		return managed.ExternalObservation{}, nil
 	}
 	cr.SetConditions(xpv2.Available())
@@ -151,10 +150,7 @@ func (e *external) set(ctx context.Context, cr *v1alpha1.BotManagement) error {
 	if err := e.observe(ctx, cr); err != nil {
 		return err
 	}
-	p := cr.Spec.ForProvider
-	if e.managed != nil {
-		p = *e.managed
-	}
+	p := reconciler.UserSet(cr.Spec.ForProvider, e.managed)
 	if len(drift(p, e.live.BotManagementFields)) == 0 {
 		return nil
 	}

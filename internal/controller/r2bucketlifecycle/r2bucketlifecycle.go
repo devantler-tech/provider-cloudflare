@@ -7,18 +7,13 @@
 package r2bucketlifecycle
 
 import (
-	"context"
-	"slices"
-
 	"github.com/crossplane/crossplane-runtime/v2/pkg/controller"
-	"github.com/crossplane/crossplane-runtime/v2/pkg/errors"
-	"github.com/crossplane/crossplane-runtime/v2/pkg/meta"
 	"github.com/crossplane/crossplane-runtime/v2/pkg/reconciler/managed"
-	xpv2 "github.com/crossplane/crossplane/apis/v2/core/v2"
 	ctrl "sigs.k8s.io/controller-runtime"
 
 	"github.com/devantler-tech/provider-cloudflare/apis/v1alpha1"
 	"github.com/devantler-tech/provider-cloudflare/internal/clients/cloudflare"
+	"github.com/devantler-tech/provider-cloudflare/internal/controller/r2bucketrules"
 	"github.com/devantler-tech/provider-cloudflare/internal/controller/reconciler"
 )
 
@@ -51,75 +46,30 @@ func SetupGated(mgr ctrl.Manager, o controller.Options, s cloudflare.Settings) e
 
 // NewExternal returns the external client of R2BucketLifecycles.
 func NewExternal(c *cloudflare.Client) managed.TypedExternalClient[*v1alpha1.R2BucketLifecycle] {
-	return &external{client: c}
+	return r2bucketrules.NewExternal(c, kind)
 }
 
-// external is connected once per reconcile.
-type external struct {
-	client *cloudflare.Client
-}
-
-// Observe reads the lifecycle configuration. Every bucket has one, so it
-// exists as long as the bucket does, and the provider adopts it. While the
-// R2BucketLifecycle is being deleted it exists until it has no rules left.
-func (e *external) Observe(ctx context.Context, cr *v1alpha1.R2BucketLifecycle) (managed.ExternalObservation, error) {
-	p := cr.Spec.ForProvider
-	if name := meta.GetExternalName(cr); name != "" && name != p.BucketName {
-		return managed.ExternalObservation{}, errors.Errorf(errExternalName, p.BucketName)
-	}
-	live, err := e.client.GetBucketLifecycle(ctx, p.BucketName, p.Jurisdiction)
-	if cloudflare.IsNotFound(err) {
-		return managed.ExternalObservation{}, nil
-	}
-	if err != nil {
-		return managed.ExternalObservation{}, errors.Wrap(err, errGet)
-	}
-	cr.Status.AtProvider = v1alpha1.R2BucketLifecycleObservation{RuleIDs: ruleIDs(live)}
-	if meta.WasDeleted(cr) {
-		return managed.ExternalObservation{ResourceExists: len(live) > 0}, nil
-	}
-	cr.SetConditions(xpv2.Available())
-	upToDate := reconciler.SameSet(rules(p.Rules), live, sameRule)
-	diff := ""
-	if !upToDate {
-		diff = "rules"
-	}
-	return managed.ExternalObservation{ResourceExists: true, ResourceUpToDate: upToDate, Diff: diff}, nil
-}
-
-// Create writes the rules and records the bucket name as the external name.
-// Observe finds the configuration whenever the bucket exists, so Create runs
-// only for a bucket that does not exist yet, and fails until it does.
-func (e *external) Create(ctx context.Context, cr *v1alpha1.R2BucketLifecycle) (managed.ExternalCreation, error) {
-	cr.SetConditions(xpv2.Creating())
-	if err := e.put(ctx, cr, rules(cr.Spec.ForProvider.Rules)); err != nil {
-		return managed.ExternalCreation{}, errors.Wrap(err, errPut)
-	}
-	meta.SetExternalName(cr, cr.Spec.ForProvider.BucketName)
-	return managed.ExternalCreation{}, nil
-}
-
-// Update replaces the bucket's lifecycle rules with the spec's.
-func (e *external) Update(ctx context.Context, cr *v1alpha1.R2BucketLifecycle) (managed.ExternalUpdate, error) {
-	return managed.ExternalUpdate{}, errors.Wrap(e.put(ctx, cr, rules(cr.Spec.ForProvider.Rules)), errPut)
-}
-
-// Delete removes every lifecycle rule of the bucket, the one Cloudflare
-// adds to new buckets included.
-func (e *external) Delete(ctx context.Context, cr *v1alpha1.R2BucketLifecycle) (managed.ExternalDelete, error) {
-	cr.SetConditions(xpv2.Deleting())
-	return managed.ExternalDelete{}, errors.Wrap(e.put(ctx, cr, nil), errDelete)
-}
-
-func (e *external) Disconnect(context.Context) error { return nil }
-
-func (e *external) put(ctx context.Context, cr *v1alpha1.R2BucketLifecycle, r []cloudflare.LifecycleRule) error {
-	p := cr.Spec.ForProvider
-	if err := e.client.PutBucketLifecycle(ctx, p.BucketName, p.Jurisdiction, r); err != nil {
-		return err
-	}
-	cr.Status.AtProvider = v1alpha1.R2BucketLifecycleObservation{RuleIDs: ruleIDs(r)}
-	return nil
+// kind is how an R2BucketLifecycle holds the rules of its bucket's lifecycle
+// configuration. Deleting an R2BucketLifecycle removes every lifecycle rule
+// of the bucket, the one Cloudflare adds to new buckets included.
+var kind = &r2bucketrules.Kind[*v1alpha1.R2BucketLifecycle, cloudflare.LifecycleRule]{
+	Bucket: func(cr *v1alpha1.R2BucketLifecycle) v1alpha1.R2BucketReference {
+		return cr.Spec.ForProvider.R2BucketReference
+	},
+	Rules: func(cr *v1alpha1.R2BucketLifecycle) []cloudflare.LifecycleRule {
+		return rules(cr.Spec.ForProvider.Rules)
+	},
+	SetRuleIDs: func(cr *v1alpha1.R2BucketLifecycle, ids []string) {
+		cr.Status.AtProvider = v1alpha1.R2BucketLifecycleObservation{RuleIDs: ids}
+	},
+	ID:              func(r cloudflare.LifecycleRule) string { return r.ID },
+	Same:            sameRule,
+	Get:             (*cloudflare.Client).GetBucketLifecycle,
+	Put:             (*cloudflare.Client).PutBucketLifecycle,
+	ErrExternalName: errExternalName,
+	ErrGet:          errGet,
+	ErrPut:          errPut,
+	ErrDelete:       errDelete,
 }
 
 // rules returns the spec's rules as the API takes them.
@@ -174,14 +124,4 @@ func sameTransition(a, b *cloudflare.LifecycleTransition) bool {
 // sameCondition compares a date as an instant.
 func sameCondition(a, b cloudflare.LifecycleCondition) bool {
 	return a.Type == b.Type && reconciler.SameValue(a.MaxAge, b.MaxAge) && reconciler.SameTime(a.Date, b.Date)
-}
-
-// ruleIDs returns the IDs of the rules, sorted.
-func ruleIDs(r []cloudflare.LifecycleRule) []string {
-	ids := make([]string, 0, len(r))
-	for _, rule := range r {
-		ids = append(ids, rule.ID)
-	}
-	slices.Sort(ids)
-	return ids
 }

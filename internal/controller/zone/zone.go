@@ -70,8 +70,8 @@ type external struct {
 // the provider never creates a second one.
 func (e *external) Observe(ctx context.Context, cr *v1alpha1.Zone) (managed.ExternalObservation, error) {
 	p := &cr.Spec.ForProvider
-	if name := meta.GetExternalName(cr); name != "" && name != p.Name {
-		return managed.ExternalObservation{}, errors.Errorf(errExternalName, p.Name)
+	if err := reconciler.CheckExternalName(cr, p.Name, errExternalName); err != nil {
+		return managed.ExternalObservation{}, err
 	}
 	z, err := e.client.FindZone(ctx, p.Name)
 	if err != nil {
@@ -121,10 +121,7 @@ func (e *external) Update(ctx context.Context, cr *v1alpha1.Zone) (managed.Exter
 	if e.zone == nil {
 		return managed.ExternalUpdate{}, errors.New(errGone)
 	}
-	p := cr.Spec.ForProvider
-	if e.managed != nil {
-		p = *e.managed
-	}
+	p := reconciler.UserSet(cr.Spec.ForProvider, e.managed)
 	if len(drift(p, e.zone)) == 0 {
 		return managed.ExternalUpdate{}, nil
 	}

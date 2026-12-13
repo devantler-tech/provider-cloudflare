@@ -71,8 +71,8 @@ type external struct {
 // is adopted, so the provider never creates a second one.
 func (e *external) Observe(ctx context.Context, cr *v1alpha1.R2Bucket) (managed.ExternalObservation, error) {
 	p := &cr.Spec.ForProvider
-	if name := meta.GetExternalName(cr); name != "" && name != p.Name {
-		return managed.ExternalObservation{}, errors.Errorf(errExternalName, p.Name)
+	if err := reconciler.CheckExternalName(cr, p.Name, errExternalName); err != nil {
+		return managed.ExternalObservation{}, err
 	}
 	b, err := e.client.GetBucket(ctx, p.Name, p.Jurisdiction)
 	if cloudflare.IsNotFound(err) {
@@ -118,10 +118,7 @@ func (e *external) Update(ctx context.Context, cr *v1alpha1.R2Bucket) (managed.E
 	if e.live == nil {
 		return managed.ExternalUpdate{}, errors.New(errGone)
 	}
-	p := cr.Spec.ForProvider
-	if e.managed != nil {
-		p = *e.managed
-	}
+	p := reconciler.UserSet(cr.Spec.ForProvider, e.managed)
 	if len(drift(p, e.live)) == 0 {
 		return managed.ExternalUpdate{}, nil
 	}

@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/crossplane/crossplane-runtime/v2/pkg/logging"
+	"github.com/crossplane/crossplane-runtime/v2/pkg/meta"
 	"github.com/crossplane/crossplane-runtime/v2/pkg/reconciler/managed"
 	"github.com/crossplane/crossplane-runtime/v2/pkg/resource"
 	xpfake "github.com/crossplane/crossplane-runtime/v2/pkg/resource/fake"
@@ -269,6 +270,39 @@ func TestDrift(t *testing.T) {
 	got := Drift(map[string]bool{"b": false, "a": false, "c": true})
 	if strings.Join(got, ",") != "a,b" {
 		t.Errorf("Drift() = %v, want [a b]", got)
+	}
+}
+
+func TestCheckExternalName(t *testing.T) {
+	const msg = "the external name is not %q"
+	cases := map[string]struct {
+		name    string
+		wantErr string
+	}{
+		"Unset": {},
+		"Same":  {name: "always_use_https"},
+		"Other": {name: "ssl", wantErr: `the external name is not "always_use_https"`},
+	}
+	for name, tc := range cases {
+		mg := zoneSetting(mrNamespace, "")
+		if tc.name != "" {
+			meta.SetExternalName(mg, tc.name)
+		}
+		err := CheckExternalName(mg, "always_use_https", msg)
+		if (err == nil) != (tc.wantErr == "") || (err != nil && err.Error() != tc.wantErr) {
+			t.Errorf("%s: CheckExternalName() = %v, want %q", name, err, tc.wantErr)
+		}
+	}
+}
+
+func TestUserSet(t *testing.T) {
+	spec := v1alpha1.ZoneParameters{Name: "example.com", Type: ptr.To("full")}
+	if got := UserSet(spec, nil); got.Type == nil || *got.Type != "full" {
+		t.Errorf("UserSet() without a kept copy = %+v, want the spec", got)
+	}
+	kept := &v1alpha1.ZoneParameters{Name: "example.com"}
+	if got := UserSet(spec, kept); got.Type != nil {
+		t.Errorf("UserSet() = %+v, want the kept copy, which leaves the type unset", got)
 	}
 }
 

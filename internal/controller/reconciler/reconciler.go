@@ -4,9 +4,9 @@
 
 // Package reconciler holds what every Cloudflare managed resource controller
 // shares: resolving the ProviderConfig or ClusterProviderConfig to a
-// Cloudflare client, the latter behind its namespace allow-list, comparing
-// and late-initializing optional fields, and wiring a crossplane-runtime
-// managed reconciler with safe-start support.
+// Cloudflare client, the latter behind its namespace allow-list, checking the
+// external name, comparing and late-initializing optional fields, and wiring
+// a crossplane-runtime managed reconciler with safe-start support.
 package reconciler
 
 import (

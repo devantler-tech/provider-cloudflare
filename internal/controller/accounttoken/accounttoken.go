@@ -83,8 +83,8 @@ type external struct {
 // is not read: deletion must not wait on it.
 func (e *external) Observe(ctx context.Context, cr *v1alpha1.AccountToken) (managed.ExternalObservation, error) {
 	p := cr.Spec.ForProvider
-	if name := meta.GetExternalName(cr); name != "" && name != p.Name {
-		return managed.ExternalObservation{}, errors.Errorf(errExternalName, p.Name)
+	if err := reconciler.CheckExternalName(cr, p.Name, errExternalName); err != nil {
+		return managed.ExternalObservation{}, err
 	}
 	t, err := e.client.FindToken(ctx, p.Name)
 	if err != nil {

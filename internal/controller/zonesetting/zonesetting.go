@@ -77,14 +77,13 @@ func (e *external) Observe(ctx context.Context, cr *v1alpha1.ZoneSetting) (manag
 		return managed.ExternalObservation{}, nil
 	}
 	p := cr.Spec.ForProvider
-	name := meta.GetExternalName(cr)
-	if name != "" && name != p.SettingID {
-		return managed.ExternalObservation{}, errors.Errorf(errExternalName, p.SettingID)
+	if err := reconciler.CheckExternalName(cr, p.SettingID, errExternalName); err != nil {
+		return managed.ExternalObservation{}, err
 	}
 	if err := e.observe(ctx, cr); err != nil {
 		return managed.ExternalObservation{}, err
 	}
-	if name == "" {
+	if meta.GetExternalName(cr) == "" {
 		return managed.ExternalObservation{}, nil
 	}
 	cr.SetConditions(xpv2.Available())

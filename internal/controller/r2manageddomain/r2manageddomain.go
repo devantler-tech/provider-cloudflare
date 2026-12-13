@@ -64,8 +64,8 @@ type external struct {
 // until public access is off.
 func (e *external) Observe(ctx context.Context, cr *v1alpha1.R2ManagedDomain) (managed.ExternalObservation, error) {
 	p := cr.Spec.ForProvider
-	if name := meta.GetExternalName(cr); name != "" && name != p.BucketName {
-		return managed.ExternalObservation{}, errors.Errorf(errExternalName, p.BucketName)
+	if err := reconciler.CheckExternalName(cr, p.BucketName, errExternalName); err != nil {
+		return managed.ExternalObservation{}, err
 	}
 	enabled, err := e.client.GetManagedDomain(ctx, p.BucketName, p.Jurisdiction)
 	if cloudflare.IsNotFound(err) {
