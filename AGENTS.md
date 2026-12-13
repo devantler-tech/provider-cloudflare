@@ -19,22 +19,22 @@ the official SDK, `github.com/cloudflare/cloudflare-go/v7`.
 
 ## Repository layout
 
-| Path                                             | Contents                                                                      |
-|--------------------------------------------------|-------------------------------------------------------------------------------|
-| `apis/v1alpha1/*_types.go`                       | the kinds and the provider configs: fields, validation markers, CEL rules     |
-| `apis/v1alpha1/zz_generated.*.go`                | **generated** deepcopy and managed-resource methods                           |
-| `package/crds/**`                                | **generated** CRDs                                                            |
-| `apis/validation_test.go`                        | checks `examples/` and the CRD rules against the generated CRDs, offline      |
-| `internal/clients/cloudflare`                    | the client: lookups by name, the account, each API, error sanitizing          |
-| `internal/clients/cloudflare/cloudflaretest`     | an in-memory fake of the Cloudflare API endpoints the provider uses, for tests |
-| `internal/controller/reconciler`                 | what every controller shares: provider config → client, field helpers, wiring |
-| `internal/controller/<kind>`                     | one controller per kind, in a package named after it                          |
-| `internal/controller/controllertest`             | connects controller tests to the fake                                         |
-| `internal/controller/config`                     | the `ProviderConfig` and `ClusterProviderConfig` usage controllers            |
-| `cmd/provider`                                   | the provider binary                                                           |
-| `examples/**`                                    | install, provider configs and one example per kind (placeholders, no IDs)     |
-| `hack/validate-examples.sh`                      | applies `examples/` to a throwaway cluster with `--dry-run=server` (CI)       |
-| `build/`                                         | the `crossplane/build` submodule: make targets for build, lint, test, xpkg    |
+| Path                                         | Contents                                                                       |
+|----------------------------------------------|--------------------------------------------------------------------------------|
+| `apis/v1alpha1/*_types.go`                   | the kinds and the provider configs: fields, validation markers, CEL rules      |
+| `apis/v1alpha1/zz_generated.*.go`            | **generated** deepcopy and managed-resource methods                            |
+| `package/crds/**`                            | **generated** CRDs                                                             |
+| `apis/validation_test.go`                    | checks `examples/` and the CRD rules against the generated CRDs, offline       |
+| `internal/clients/cloudflare`                | the client: lookups by name, the account, each API, error sanitizing           |
+| `internal/clients/cloudflare/cloudflaretest` | an in-memory fake of the Cloudflare API endpoints the provider uses, for tests |
+| `internal/controller/reconciler`             | what every controller shares: provider config → client, field helpers, wiring  |
+| `internal/controller/<kind>`                 | one controller per kind, in a package named after it                           |
+| `internal/controller/controllertest`         | connects controller tests to the fake                                          |
+| `internal/controller/config`                 | the `ProviderConfig` and `ClusterProviderConfig` usage controllers             |
+| `cmd/provider`                               | the provider binary                                                            |
+| `examples/**`                                | install, provider configs and one example per kind (placeholders, no IDs)      |
+| `hack/validate-examples.sh`                  | applies `examples/` to a throwaway cluster with `--dry-run=server` (CI)        |
+| `build/`                                     | the `crossplane/build` submodule: make targets for build, lint, test, xpkg     |
 
 ## Authentication
 

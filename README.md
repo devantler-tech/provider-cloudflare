@@ -240,16 +240,16 @@ value is an error. The provider finds the object by the spec, never by the annot
 What deleting a resource does in Cloudflare depends on the kind, and happens only when
 `spec.managementPolicies` include `Delete` (the default `*` does):
 
-| Kind                | Deleting the resource                                                     |
-|---------------------|---------------------------------------------------------------------------|
-| `Zone`              | deletes the zone and everything in it                                     |
-| `ZoneSetting`       | changes nothing: the setting keeps its last value                         |
-| `BotManagement`     | changes nothing: the configuration keeps its last values                  |
-| `R2Bucket`          | deletes the bucket; Cloudflare refuses while it holds objects             |
-| `R2BucketLock`      | removes every lock rule                                                   |
-| `R2BucketLifecycle` | removes every lifecycle rule                                              |
-| `R2ManagedDomain`   | turns public access at the `r2.dev` domain off                            |
-| `AccountToken`      | deletes the token, which stops working at once                            |
+| Kind                | Deleting the resource                                         |
+|---------------------|---------------------------------------------------------------|
+| `Zone`              | deletes the zone and everything in it                         |
+| `ZoneSetting`       | changes nothing: the setting keeps its last value             |
+| `BotManagement`     | changes nothing: the configuration keeps its last values      |
+| `R2Bucket`          | deletes the bucket; Cloudflare refuses while it holds objects |
+| `R2BucketLock`      | removes every lock rule                                       |
+| `R2BucketLifecycle` | removes every lifecycle rule                                  |
+| `R2ManagedDomain`   | turns public access at the `r2.dev` domain off                |
+| `AccountToken`      | deletes the token, which stops working at once                |
 
 Cloudflare has no API to delete or reset a zone setting or a bot management configuration, so those
 two never wait on Cloudflare and finish even when the zone or the token is gone; to restore a
