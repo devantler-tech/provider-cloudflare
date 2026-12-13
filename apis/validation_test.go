@@ -229,6 +229,7 @@ func TestValidation(t *testing.T) {
 	const (
 		cpc = `{kind: ClusterProviderConfig, metadata: {name: default}, spec: {`
 		pc  = `{kind: ProviderConfig, spec: {credentials: {source: Secret, secretRef: `
+		dns = `{kind: DNSRecord, spec: {forProvider: {zoneName: example.com, `
 	)
 	cases := map[string]struct {
 		manifest string
@@ -404,6 +405,84 @@ func TestValidation(t *testing.T) {
 			manifest: `{kind: AccountToken, spec: {forProvider: {name: velero, definitionSecretRef: {name: d, namespace: other, key: k}}}}`,
 			wantErr:  "unknown field",
 		},
+		"DNSRecordApexCNAME": {
+			manifest: dns + `name: example.com, type: CNAME, content: www.example.com, proxied: true, ttl: 1, flattenCname: false}}}`,
+		},
+		"DNSRecordTXT": {
+			manifest: dns + `name: _dmarc.example.com, type: TXT, content: '"v=DMARC1; p=reject"', ttl: 3600, comment: ""}}}`,
+		},
+		"DNSRecordMX": {
+			manifest: dns + `name: example.com, type: MX, content: mail.example.com, priority: 10}}}`,
+		},
+		"DNSRecordWildcardAAAA": {
+			manifest: dns + `name: "*.example.com", type: AAAA, content: "2001:db8::1", ttl: 30}}}`,
+		},
+		"DNSRecordNameOutsideTheZone": {
+			manifest: dns + `name: example.org, type: A, content: 192.0.2.1}}}`,
+			wantErr:  "spec.forProvider.name must be spec.forProvider.zoneName or a name under it",
+		},
+		"DNSRecordNameEndsLikeTheZone": {
+			manifest: dns + `name: www-example.com, type: A, content: 192.0.2.1}}}`,
+			wantErr:  "spec.forProvider.name must be spec.forProvider.zoneName or a name under it",
+		},
+		"DNSRecordUppercaseName": {
+			manifest: dns + `name: WWW.example.com, type: A, content: 192.0.2.1}}}`,
+			wantErr:  "spec.forProvider.name in body should match",
+		},
+		"DNSRecordWildcardInsideALabel": {
+			manifest: dns + `name: "a*.example.com", type: A, content: 192.0.2.1}}}`,
+			wantErr:  "spec.forProvider.name in body should match",
+		},
+		"DNSRecordOtherType": {
+			manifest: dns + `name: example.com, type: NS, content: ns.example.net}}}`,
+			wantErr:  unsupported,
+		},
+		"DNSRecordWithoutContent": {
+			manifest: dns + `name: example.com, type: A}}}`,
+			wantErr:  "spec.forProvider.content: Required value",
+		},
+		"DNSRecordEmptyContent": {
+			manifest: dns + `name: example.com, type: A, content: ""}}}`,
+			wantErr:  "spec.forProvider.content: Invalid value",
+		},
+		"DNSRecordTTLBetweenAutomaticAndThirty": {
+			manifest: dns + `name: example.com, type: A, content: 192.0.2.1, ttl: 10}}}`,
+			wantErr:  "spec.forProvider.ttl must be 1 (automatic) or 30 to 86400 seconds",
+		},
+		"DNSRecordTTLZero": {
+			manifest: dns + `name: example.com, type: A, content: 192.0.2.1, ttl: 0}}}`,
+			wantErr:  "spec.forProvider.ttl in body should be greater than or equal to 1",
+		},
+		"DNSRecordTTLOverADay": {
+			manifest: dns + `name: example.com, type: A, content: 192.0.2.1, ttl: 86401}}}`,
+			wantErr:  "spec.forProvider.ttl in body should be less than or equal to 86400",
+		},
+		"DNSRecordPriorityOnA": {
+			manifest: dns + `name: example.com, type: A, content: 192.0.2.1, priority: 10}}}`,
+			wantErr:  "spec.forProvider.priority is only for MX records",
+		},
+		"DNSRecordFlattenOnA": {
+			manifest: dns + `name: example.com, type: A, content: 192.0.2.1, flattenCname: false}}}`,
+			wantErr:  "spec.forProvider.flattenCname is only for CNAME records",
+		},
+		"DNSRecordProxiedTXT": {
+			manifest: dns + `name: example.com, type: TXT, content: '"x"', proxied: true}}}`,
+			wantErr:  "only A, AAAA and CNAME records can be proxied",
+		},
+		"DNSRecordUnproxiedTXT": {
+			manifest: dns + `name: example.com, type: TXT, content: '"x"', proxied: false}}}`,
+		},
+		"DNSRecordProxiedWithTTL300": {
+			manifest: dns + `name: example.com, type: A, content: 192.0.2.1, proxied: true, ttl: 300}}}`,
+			wantErr:  "the ttl of a proxied record is 1 (automatic)",
+		},
+		"DNSRecordProxiedFlattened": {
+			manifest: dns + `name: example.com, type: CNAME, content: www.example.com, proxied: true, flattenCname: true}}}`,
+			wantErr:  "a proxied CNAME record cannot set flattenCname to true",
+		},
+		"DNSRecordUnproxiedFlattened": {
+			manifest: dns + `name: www.example.com, type: CNAME, content: example.net, proxied: false, flattenCname: true}}}`,
+		},
 
 		"ProviderConfig": {
 			manifest: pc + `{name: cloudflare, key: token}}}}`,
@@ -490,6 +569,25 @@ func TestTransitionRules(t *testing.T) {
 			old:     `{kind: BotManagement, spec: {forProvider: {zoneName: example.com}}}`,
 			new:     `{kind: BotManagement, spec: {forProvider: {zoneName: example.org}}}`,
 			wantErr: "spec.forProvider.zoneName is immutable",
+		},
+		"DNSRecordContentChanged": {
+			old: `{kind: DNSRecord, spec: {forProvider: {zoneName: example.com, name: example.com, type: CNAME, content: a.example.com}}}`,
+			new: `{kind: DNSRecord, spec: {forProvider: {zoneName: example.com, name: example.com, type: CNAME, content: b.example.com, ttl: 300, comment: c}}}`,
+		},
+		"DNSRecordZoneChanged": {
+			old:     `{kind: DNSRecord, spec: {forProvider: {zoneName: example.com, name: www.example.com, type: A, content: 192.0.2.1}}}`,
+			new:     `{kind: DNSRecord, spec: {forProvider: {zoneName: www.example.com, name: www.example.com, type: A, content: 192.0.2.1}}}`,
+			wantErr: "spec.forProvider.zoneName is immutable",
+		},
+		"DNSRecordNameChanged": {
+			old:     `{kind: DNSRecord, spec: {forProvider: {zoneName: example.com, name: www.example.com, type: A, content: 192.0.2.1}}}`,
+			new:     `{kind: DNSRecord, spec: {forProvider: {zoneName: example.com, name: api.example.com, type: A, content: 192.0.2.1}}}`,
+			wantErr: "spec.forProvider.name is immutable",
+		},
+		"DNSRecordTypeChanged": {
+			old:     `{kind: DNSRecord, spec: {forProvider: {zoneName: example.com, name: www.example.com, type: A, content: 192.0.2.1}}}`,
+			new:     `{kind: DNSRecord, spec: {forProvider: {zoneName: example.com, name: www.example.com, type: AAAA, content: 192.0.2.1}}}`,
+			wantErr: "spec.forProvider.type is immutable",
 		},
 		"ZoneTypeChanged": {
 			old: `{kind: Zone, spec: {forProvider: {name: example.com, type: full}}}`,

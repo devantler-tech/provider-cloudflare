@@ -221,3 +221,57 @@ func TestTokensComeBackAsCloudflareReportsThem(t *testing.T) {
 		t.Errorf("POST a token without policies = %d, want 400", status)
 	}
 }
+
+func TestDNSRecordsAreChecked(t *testing.T) {
+	s := New(t)
+	z := s.AddZone("example.com")
+	cname := s.AddRecord(z, Record{Name: "example.com", Type: "CNAME", Content: "www.example.com", TTL: 1, Settings: map[string]any{"flatten_cname": false, "ipv4_only": true}})
+	base := "/zones/" + z.ID + "/dns_records"
+	cases := map[string]struct {
+		method, path, body string
+		want               int
+	}{
+		"Create":                  {http.MethodPost, "", `{"name":"www.example.com","type":"A","content":"192.0.2.1","ttl":1}`, http.StatusOK},
+		"CreateOutsideTheZone":    {http.MethodPost, "", `{"name":"example.org","type":"A","content":"192.0.2.1","ttl":1}`, http.StatusBadRequest},
+		"CreateProxiedTXT":        {http.MethodPost, "", `{"name":"example.com","type":"TXT","content":"\"x\"","ttl":1,"proxied":true}`, http.StatusBadRequest},
+		"CreateMXWithoutPriority": {http.MethodPost, "", `{"name":"example.com","type":"MX","content":"mail.example.com","ttl":1}`, http.StatusBadRequest},
+		"CreateSecondCNAME":       {http.MethodPost, "", `{"name":"example.com","type":"CNAME","content":"other.example.com","ttl":1}`, http.StatusBadRequest},
+		"CreateBadTTL":            {http.MethodPost, "", `{"name":"a.example.com","type":"A","content":"192.0.2.1","ttl":2}`, http.StatusBadRequest},
+		"CreateUnknownField":      {http.MethodPost, "", `{"name":"a.example.com","type":"A","content":"192.0.2.1","ttl":1,"tags":[]}`, http.StatusBadRequest},
+		"EditChangesTheType":      {http.MethodPatch, "/" + cname.ID, `{"type":"A"}`, http.StatusBadRequest},
+		"EditProxiedFlattened":    {http.MethodPatch, "/" + cname.ID, `{"proxied":true,"settings":{"flatten_cname":true}}`, http.StatusBadRequest},
+		"GetMissing":              {http.MethodGet, "/00000000000000000000000000000000", "", http.StatusNotFound},
+		"DeleteMissing":           {http.MethodDelete, "/00000000000000000000000000000000", "", http.StatusNotFound},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			if status, out := do(t, s, tc.method, base+tc.path, Token, tc.body); status != tc.want {
+				t.Errorf("%s %s %s = %d %v, want %d", tc.method, tc.path, tc.body, status, out, tc.want)
+			}
+		})
+	}
+
+	if status, _ := do(t, s, http.MethodGet, "/zones/00000000000000000000000000000000/dns_records", Token, ""); status != http.StatusBadRequest {
+		t.Errorf("GET the records of an unknown zone = %d, want 400", status)
+	}
+
+	// A PATCH changes only what it carries, replaces the whole settings
+	// object, and makes a proxied record's TTL automatic.
+	if status, out := do(t, s, http.MethodPatch, base+"/"+cname.ID, Token, `{"ttl":300}`); status != http.StatusOK {
+		t.Fatalf("PATCH ttl = %d %v", status, out)
+	}
+	status, out := do(t, s, http.MethodPatch, base+"/"+cname.ID, Token, `{"proxied":true,"settings":{"flatten_cname":false}}`)
+	if status != http.StatusOK {
+		t.Fatalf("PATCH proxied = %d %v", status, out)
+	}
+	got, _ := out["result"].(map[string]any)
+	if got["ttl"] != 1.0 || got["content"] != "www.example.com" || got["zone_id"] != z.ID || got["comment"] != nil {
+		t.Errorf("PATCH proxied = %v, want ttl 1, the content kept, the zone ID and a null comment", got)
+	}
+	if settings, _ := got["settings"].(map[string]any); len(settings) != 1 {
+		t.Errorf("PATCH settings = %v, want the settings object replaced", settings)
+	}
+	if _, ok := got["priority"]; ok {
+		t.Errorf("a CNAME record = %v, want no priority", got)
+	}
+}

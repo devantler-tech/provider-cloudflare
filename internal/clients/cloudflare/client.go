@@ -3,9 +3,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // Package cloudflare is the provider's client for the parts of the Cloudflare
-// API it manages: zones, found by name, with their settings and bot management
-// configuration, and, in the API token's account, R2 buckets with their lock,
-// lifecycle and managed domain configuration, and account-owned API tokens.
+// API it manages: zones, found by name, with their settings, bot management
+// configuration and DNS records, and, in the API token's account, R2 buckets
+// with their lock, lifecycle and managed domain configuration, and
+// account-owned API tokens.
 // It wraps the official Go SDK and authenticates with an API token.
 package cloudflare
 
@@ -21,6 +22,7 @@ import (
 	sdk "github.com/cloudflare/cloudflare-go/v7"
 	"github.com/cloudflare/cloudflare-go/v7/accounts"
 	"github.com/cloudflare/cloudflare-go/v7/bot_management"
+	"github.com/cloudflare/cloudflare-go/v7/dns"
 	"github.com/cloudflare/cloudflare-go/v7/option"
 	"github.com/cloudflare/cloudflare-go/v7/zones"
 
@@ -110,6 +112,7 @@ type Client struct {
 	zones    *zones.ZoneService
 	settings *zones.SettingService
 	bots     *bot_management.BotManagementService
+	records  *dns.RecordService
 	accounts *accounts.AccountService
 	base     *url.URL
 	token    string
@@ -147,6 +150,7 @@ func New(s Settings, token string) (*Client, error) {
 	c.zones = zones.NewZoneService(opts...)
 	c.settings = zones.NewSettingService(opts...)
 	c.bots = bot_management.NewBotManagementService(opts...)
+	c.records = dns.NewRecordService(opts...)
 	c.accounts = accounts.NewAccountService(opts...)
 	return c, nil
 }

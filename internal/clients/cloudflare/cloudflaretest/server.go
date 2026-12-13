@@ -6,19 +6,22 @@
 // API that the provider uses, for tests: the account list; the zone list with
 // its name filter and page pagination, and creating, changing the type of and
 // deleting a zone; GET and PATCH of a zone setting; GET and PUT of a zone's
-// bot management configuration; R2 buckets with their lock, lifecycle and
-// managed domain configuration; and account-owned API tokens. Every response
-// uses Cloudflare's envelope ({success, errors, messages, result}) and every
-// request needs the fake's API token as a bearer token.
+// bot management configuration; a zone's DNS records; R2 buckets with their
+// lock, lifecycle and managed domain configuration; and account-owned API
+// tokens. Every response uses Cloudflare's envelope ({success, errors,
+// messages, result}) and every request needs the fake's API token as a bearer
+// token.
 //
 // Where Cloudflare does not document a behaviour, the fake takes the one that
 // would hurt the provider most, so that the tests prove the provider copes
 // with it: a PATCH of an object setting replaces the whole object, a PUT of
-// bot management replaces the whole configuration, and a PUT that carries a
-// read-only field is refused. An unknown zone or account ID is refused with a
+// bot management replaces the whole configuration, a PUT that carries a
+// read-only field is refused, and a PATCH of a DNS record's settings replaces
+// the whole settings object. An unknown zone or account ID is refused with a
 // message that repeats the request path, as Cloudflare's "Could not route"
-// errors do. Lists come back in another order than they were written, and a
-// token comes back with the fields Cloudflare adds to its policies.
+// errors do. Lists come back in another order than they were written, a token
+// comes back with the fields Cloudflare adds to its policies, and a DNS record
+// with its zone ID.
 package cloudflaretest
 
 import (
@@ -82,6 +85,8 @@ type Zone struct {
 	Settings    map[string]*Setting
 	// BotManagement is the zone's whole bot management configuration.
 	BotManagement map[string]any
+	// Records holds the zone's DNS records by ID.
+	Records map[string]*Record
 }
 
 type failure struct {
@@ -212,6 +217,7 @@ func (s *Server) AddZone(name string) *Zone {
 		Status:      "active",
 		Type:        "full",
 		NameServers: nameServers,
+		Records:     map[string]*Record{},
 		Settings: map[string]*Setting{
 			"email_obfuscation": {Value: json.RawMessage(`"on"`), Editable: true, ModifiedOn: &modified},
 			"nel":               {Value: json.RawMessage(`{"enabled":true}`), Editable: true},
@@ -245,6 +251,7 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("PATCH "+Prefix+"/zones/{zone}/settings/{setting}", s.editSetting)
 	mux.HandleFunc("GET "+Prefix+"/zones/{zone}/bot_management", s.getBotManagement)
 	mux.HandleFunc("PUT "+Prefix+"/zones/{zone}/bot_management", s.updateBotManagement)
+	s.dnsRoutes(mux)
 	s.r2Routes(mux)
 	s.tokenRoutes(mux)
 }

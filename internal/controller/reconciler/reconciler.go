@@ -183,12 +183,15 @@ func Setup(mgr ctrl.Manager, o controller.Options, k Kind) error {
 		managed.WithPollInterval(o.PollInterval),
 		// The external name is a name the spec holds, such as the zone,
 		// setting, bucket or token name, which Create sets from the spec,
-		// never the resource name, so the default name-as-external-name
+		// or a DNS record's ID, which Create or adoption records; never
+		// the resource name, so the default name-as-external-name
 		// initializer is replaced with none.
 		managed.WithInitializers(),
 		// A create whose answer was lost is safe to retry: Observe finds
-		// the object by the name in the spec, so a retry adopts what the
-		// lost create made instead of making a second one.
+		// the object by the name in the spec, and a DNS record without an
+		// ID by its name and type, refusing to guess between several, so a
+		// retry adopts what the lost create made instead of making a
+		// second one.
 		managed.WithDeterministicExternalName(true),
 		managed.WithRecorder(event.NewAPIRecorder(mgr.GetEventRecorderFor(name))), //nolint:staticcheck // Crossplane still uses the old events API, see https://github.com/crossplane/crossplane/issues/7152
 	}
