@@ -97,7 +97,8 @@ base URL's scheme and host; the HTTP client refuses redirects; SDK retries are o
   setting the annotation again ends it. A retry after a lost `Create` adopts the record it made the
   same way. When the record the annotation names is gone, only the one record of the spec's name,
   type and content is adopted: a record with other content may be another `DNSRecord`'s in the
-  same set. `TestObserve`,
+  same set. A `DNSRecord` being deleted never adopts this way, so it cannot delete another's
+  record (`TestObserveDeleted`). `TestObserve`,
   `TestCreateLostAnswerIsAdopted` and `TestReconcileAdoptsWithoutChanging` guard it.
 - **Namespaces not in `spec.allowedNamespaces` are refused before anything else.** `NewClient`
   (`internal/controller/reconciler/reconciler.go`) checks the allow-list before tracking usage,

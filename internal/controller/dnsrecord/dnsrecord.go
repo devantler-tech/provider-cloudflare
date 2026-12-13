@@ -133,7 +133,8 @@ func (e *external) Observe(ctx context.Context, cr *v1alpha1.DNSRecord) (managed
 // that record is gone, the zone's one record of the spec's name, type and
 // content is returned instead: a create whose response was lost made it, and
 // it must be adopted rather than made again. A record with other content may
-// belong to another DNSRecord of the same set, so it is never taken.
+// belong to another DNSRecord of the same set, so it is never taken. A
+// DNSRecord being deleted never takes another record this way.
 func (e *external) find(ctx context.Context, cr *v1alpha1.DNSRecord) (*cloudflare.DNSRecord, error) {
 	p := cr.Spec.ForProvider
 	id := meta.GetExternalName(cr)
@@ -143,6 +144,12 @@ func (e *external) find(ctx context.Context, cr *v1alpha1.DNSRecord) (*cloudflar
 	}
 	r, err := e.client.GetDNSRecord(ctx, e.zoneID, id)
 	if cloudflare.IsNotFound(err) {
+		if meta.WasDeleted(cr) {
+			// The record it managed is gone. A record with the same
+			// content may be another DNSRecord's, and taking it here would
+			// delete it.
+			return nil, nil
+		}
 		r, err := e.client.FindDNSRecord(ctx, e.zoneID, p.Name, p.Type, &p.Content)
 		return r, errors.Wrap(err, errFind)
 	}

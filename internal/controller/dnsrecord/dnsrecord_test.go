@@ -303,11 +303,17 @@ func TestValidTTL(t *testing.T) {
 func TestObserveDeleted(t *testing.T) {
 	cases := map[string]struct {
 		zone, record bool
-		wantExists   bool
+		// annotatedGone sets the annotation to a record that does not exist.
+		annotatedGone bool
+		wantExists    bool
 	}{
 		"RecordExists": {zone: true, record: true, wantExists: true},
 		"RecordGone":   {zone: true},
 		"ZoneGone":     {},
+		// The annotated record is gone and another record has the same
+		// name, type and content: it may be another DNSRecord's, so a
+		// deleting DNSRecord must not take it.
+		"AnnotatedRecordGoneNotAnother": {zone: true, record: true, annotatedGone: true},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -319,6 +325,9 @@ func TestObserveDeleted(t *testing.T) {
 				}
 			}
 			cr := newCR(v1alpha1.DNSRecordParameters{TTL: ptr.To[int64](300)})
+			if tc.annotatedGone {
+				meta.SetExternalName(cr, "0123456789abcdef0123456789abcdef")
+			}
 			cr.SetDeletionTimestamp(ptr.To(metav1.Now()))
 			obs, err := NewExternal(c).Observe(context.Background(), cr)
 			if err != nil || obs.ResourceExists != tc.wantExists {
