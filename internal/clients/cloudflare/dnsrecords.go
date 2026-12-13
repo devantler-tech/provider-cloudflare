@@ -173,27 +173,20 @@ func (c *Client) CreateDNSRecord(ctx context.Context, zoneID, name, typ string, 
 	if set.Content == nil {
 		return nil, errors.New("cannot create a DNS record without content")
 	}
-	ttl := int64(1)
-	if set.TTL != nil {
-		ttl = *set.TTL
+	if set.TTL == nil {
+		automatic := int64(1)
+		set.TTL = &automatic
 	}
+	fields := editBody(nil, set)
 	body := dns.RecordNewParamsBody{
-		Name:    sdk.F(name),
-		Type:    sdk.F(dns.RecordNewParamsBodyType(typ)),
-		Content: sdk.F(*set.Content),
-		TTL:     sdk.F(dns.TTL(ttl)),
-	}
-	if set.Proxied != nil {
-		body.Proxied = sdk.F(*set.Proxied)
-	}
-	if set.Priority != nil {
-		body.Priority = sdk.F(float64(*set.Priority))
-	}
-	if set.Comment != nil {
-		body.Comment = sdk.F(*set.Comment)
-	}
-	if set.FlattenCNAME != nil {
-		body.Settings = sdk.F[any](map[string]bool{flattenCNAME: *set.FlattenCNAME})
+		Name:     sdk.F(name),
+		Type:     sdk.F(dns.RecordNewParamsBodyType(typ)),
+		Content:  fields.Content,
+		TTL:      fields.TTL,
+		Proxied:  fields.Proxied,
+		Priority: fields.Priority,
+		Comment:  fields.Comment,
+		Settings: fields.Settings,
 	}
 	res, err := c.records.New(ctx, dns.RecordNewParams{ZoneID: sdk.F(zoneID), Body: body})
 	if err != nil {
@@ -222,7 +215,8 @@ func (c *Client) EditDNSRecord(ctx context.Context, zoneID string, live *DNSReco
 }
 
 // editBody is the PATCH body that changes the set fields of set on the live
-// record.
+// record. CreateDNSRecord takes its fields too, with no live record: its
+// settings then hold only flatten_cname.
 func editBody(live *DNSRecord, set DNSRecordChange) dns.RecordEditParamsBody {
 	body := dns.RecordEditParamsBody{}
 	if set.Content != nil {
@@ -241,7 +235,10 @@ func editBody(live *DNSRecord, set DNSRecordChange) dns.RecordEditParamsBody {
 		body.Comment = sdk.F(*set.Comment)
 	}
 	if set.FlattenCNAME != nil {
-		settings := maps.Clone(live.settings)
+		var settings map[string]any
+		if live != nil {
+			settings = maps.Clone(live.settings)
+		}
 		if settings == nil {
 			settings = map[string]any{}
 		}

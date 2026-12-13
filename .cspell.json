@@ -49,6 +49,7 @@
     "cloudflarev",
     "clusterproviderconfig",
     "clusterproviderconfigs",
+    "cmpopts",
     "cname",
     "codegen",
     "colour",
