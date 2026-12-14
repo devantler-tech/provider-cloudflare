@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/crossplane/crossplane-runtime/v2/pkg/meta"
+	"github.com/crossplane/crossplane-runtime/v2/pkg/reconciler/managed"
 	xpv2 "github.com/crossplane/crossplane/apis/v2/core/v2"
 	"github.com/google/go-cmp/cmp"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -24,10 +25,12 @@ import (
 )
 
 const (
-	zoneName  = "example.com"
-	target    = "www.example.com"
-	mailHost  = "mail.example.com"
-	typeCNAME = "CNAME"
+	zoneName = "example.com"
+	target   = "www.example.com"
+	mailHost = "mail.example.com"
+	// otherTarget is the content of another record of the same name and type.
+	otherTarget = "other.example.net"
+	typeCNAME   = "CNAME"
 )
 
 // apex is the zone's proxied apex CNAME, as Cloudflare reports it.
@@ -69,9 +72,14 @@ func TestObserve(t *testing.T) {
 		// externalName is the index into records of the record the
 		// annotation names, -1 for none, or -2 for a missing ID.
 		externalName int
-		wantExists   bool
-		wantAdopted  bool
-		wantErr      string
+		// policies are the DNSRecord's management policies, nil for all.
+		policies xpv2.ManagementPolicies
+		// finalized marks a DNSRecord whose finalizer is already saved, so
+		// that adding it saves nothing.
+		finalized   bool
+		wantExists  bool
+		wantAdopted bool
+		wantErr     string
 	}{
 		"NoRecord":           {records: []cloudflaretest.Record{other}, externalName: -1},
 		"AdoptsTheOneRecord": {records: []cloudflaretest.Record{other, apex()}, externalName: -1, wantExists: true, wantAdopted: true},
@@ -80,15 +88,41 @@ func TestObserve(t *testing.T) {
 		// type and content is the one a lost create made, so it is adopted.
 		"ByIDMissingAdoptsTheSameContent": {records: []cloudflaretest.Record{other, apex()}, externalName: -2, wantExists: true, wantAdopted: true},
 		"ByIDMissingNotOtherContent": {
-			records:      []cloudflaretest.Record{other, {Name: zoneName, Type: typeCNAME, Content: "other.example.net", TTL: 1}},
+			records:      []cloudflaretest.Record{other, {Name: zoneName, Type: typeCNAME, Content: otherTarget, TTL: 1}},
 			externalName: -2,
 		},
 		"ByIDMissingSeveralWithTheSameContent": {records: []cloudflaretest.Record{apex(), apex()}, externalName: -2, wantErr: "crossplane.io/external-name"},
 		"ByIDOfAnotherRecord":                  {records: []cloudflaretest.Record{other, apex()}, externalName: 0, wantErr: `names the TXT record "example.com", not this DNSRecord's CNAME record "example.com"`},
-		"SeveralRecords": {
-			records:      []cloudflaretest.Record{apex(), {Name: zoneName, Type: typeCNAME, Content: "other.example.net", TTL: 1}},
+		// A record set, such as the apex TXT records: several records share
+		// the name and type, and the one with the spec's content is this
+		// DNSRecord's.
+		"SeveralAdoptsTheOneWithTheContent": {
+			records:      []cloudflaretest.Record{{Name: zoneName, Type: typeCNAME, Content: otherTarget, TTL: 1}, apex()},
+			externalName: -1, finalized: true, wantExists: true, wantAdopted: true,
+		},
+		// Without LateInitialize, the update that adds the finalizer saves
+		// the adopted ID, so only a DNSRecord without one adopts by content.
+		"SeveralObserveOnlyAdoptsBeforeItsFinalizer": {
+			records:      []cloudflaretest.Record{{Name: zoneName, Type: typeCNAME, Content: otherTarget, TTL: 1}, apex()},
+			externalName: -1, policies: xpv2.ManagementPolicies{xpv2.ManagementActionObserve}, wantExists: true,
+		},
+		// Nothing would save the ID, so a later content change would pick
+		// another record of the set: the provider asks which one it is.
+		"SeveralObserveOnlyNotAdoptedAfterItsFinalizer": {
+			records:      []cloudflaretest.Record{{Name: zoneName, Type: typeCNAME, Content: otherTarget, TTL: 1}, apex()},
+			externalName: -1, policies: xpv2.ManagementPolicies{xpv2.ManagementActionObserve}, finalized: true,
+			wantErr: "crossplane.io/external-name",
+		},
+		// None has the content: the record may have drifted, and making
+		// another would duplicate it, so the provider asks which one it is.
+		"SeveralNoneWithTheContent": {
+			records: []cloudflaretest.Record{
+				{Name: zoneName, Type: typeCNAME, Content: otherTarget, TTL: 1},
+				{Name: zoneName, Type: typeCNAME, Content: "another.example.net", TTL: 1},
+			},
 			externalName: -1, wantErr: "crossplane.io/external-name",
 		},
+		"SeveralWithTheContent": {records: []cloudflaretest.Record{apex(), apex()}, externalName: -1, wantErr: "crossplane.io/external-name"},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -101,6 +135,12 @@ func TestObserve(t *testing.T) {
 			// The spec sets every field late initialization fills, so only
 			// an adopted ID is late-initialized.
 			cr := newCR(v1alpha1.DNSRecordParameters{TTL: ptr.To[int64](1), Proxied: ptr.To(true)})
+			if tc.policies != nil {
+				cr.SetManagementPolicies(tc.policies)
+			}
+			if tc.finalized {
+				meta.AddFinalizer(cr, managed.FinalizerName)
+			}
 			switch {
 			case tc.externalName >= 0:
 				meta.SetExternalName(cr, ids[tc.externalName])
@@ -183,7 +223,7 @@ func TestObserveDrift(t *testing.T) {
 		},
 		"Content": {
 			live:     apex(),
-			spec:     v1alpha1.DNSRecordParameters{Content: "other.example.net"},
+			spec:     v1alpha1.DNSRecordParameters{Content: otherTarget},
 			wantDiff: "content",
 		},
 		"EveryOptionalField": {
@@ -297,6 +337,26 @@ func TestValidTTL(t *testing.T) {
 		if got := validTTL(ttl) != nil; got != want {
 			t.Errorf("validTTL(%d) = %t, want %t", ttl, got, want)
 		}
+	}
+}
+
+// A deleting DNSRecord without an ID never picks a record of a set by its
+// content. Its ID was never saved, so once that record was deleted the retry
+// would find the set's last record alone, take it and delete it too.
+func TestObserveDeletedSeveralAsksForTheID(t *testing.T) {
+	srv, c := controllertest.Client(t)
+	z := srv.AddZone(zoneName)
+	srv.AddRecord(z, cloudflaretest.Record{Name: zoneName, Type: typeCNAME, Content: otherTarget, TTL: 1})
+	srv.AddRecord(z, apex())
+	cr := newCR(v1alpha1.DNSRecordParameters{})
+	meta.AddFinalizer(cr, managed.FinalizerName)
+	cr.SetDeletionTimestamp(ptr.To(metav1.Now()))
+	obs, err := NewExternal(c).Observe(context.Background(), cr)
+	if err == nil || !strings.Contains(err.Error(), "crossplane.io/external-name") || obs.ResourceExists {
+		t.Errorf("Observe() of a deleting DNSRecord in a record set = %+v, %v; want the external-name error", obs, err)
+	}
+	if got := meta.GetExternalName(cr); got != "" {
+		t.Errorf("external name = %q, want none", got)
 	}
 }
 

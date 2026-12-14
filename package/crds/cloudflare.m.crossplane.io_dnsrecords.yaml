@@ -47,8 +47,12 @@ spec:
         description: |-
           A DNSRecord is a DNS record of a Cloudflare zone. Its external name is the
           record's Cloudflare ID. Without one, the provider adopts the zone's record
-          of the same name and type when there is exactly one, and creates the
-          record when there is none; with several, set the
+          of the same name and type when there is exactly one, or, when there are
+          several, the one of them with the same content, and creates the record
+          when there is none. It adopts by content only when it can save the record's
+          ID: never while the DNSRecord is being deleted, and, when its management
+          policies omit LateInitialize, only before its finalizer is saved. Otherwise,
+          or when none or several of them have that content, set the
           crossplane.io/external-name annotation to the ID of the one to manage.
           Deleting a DNSRecord, when the management policies include Delete,
           deletes the record from Cloudflare.

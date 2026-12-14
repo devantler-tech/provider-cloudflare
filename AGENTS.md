@@ -89,16 +89,19 @@ base URL's scheme and host; the HTTP client refuses redirects; SDK retries are o
   the zone name. Without it, `Observe` reads the live values but reports that the object does not
   exist, as the README says. A `DNSRecord` is found by the record ID in its annotation, and a record
   of another name or type is an error; it adopts by name and type without an annotation only when
-  exactly one record of that name and type exists; otherwise it needs the external-name annotation.
+  exactly one record of that name and type exists, or, when several do, exactly one of them has the
+  spec's content and this reconcile saves its ID (`savesExternalName`); otherwise it needs the
+  external-name annotation.
   Adopting records the ID as the external name, saved by the late-initialize update or, with
   `[Observe]`, by the update that adds the finalizer, and writes nothing to Cloudflare. If the
   annotation is removed later under `[Observe]`, the record is looked up by name and type on every
-  reconcile; a second record of that name and type is then an error that changes nothing, and
-  setting the annotation again ends it. A retry after a lost `Create` adopts the record it made the
-  same way. When the record the annotation names is gone, only the one record of the spec's name,
-  type and content is adopted: a record with other content may be another `DNSRecord`'s in the
-  same set. A `DNSRecord` being deleted never adopts this way, so it cannot delete another's
-  record (`TestObserveDeleted`). `TestObserve`,
+  reconcile. A second record of that name and type is then an error that changes nothing, because
+  the finalizer is already saved, and setting the annotation again ends it. A retry after a lost
+  `Create` adopts the record it made the same way. When the record the annotation names is gone,
+  only the one record of the spec's name, type and content is adopted: a record with other content may be another `DNSRecord`'s in the
+  same set. A `DNSRecord` being deleted never adopts this way, nor a record of a set by its
+  content, so it cannot delete another's record (`TestObserveDeleted`,
+  `TestObserveDeletedSeveralAsksForTheID`). `TestObserve`,
   `TestCreateLostAnswerIsAdopted` and `TestReconcileAdoptsWithoutChanging` guard it.
 - **Namespaces not in `spec.allowedNamespaces` are refused before anything else.** `NewClient`
   (`internal/controller/reconciler/reconciler.go`) checks the allow-list before tracking usage,
