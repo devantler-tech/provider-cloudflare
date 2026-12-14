@@ -85,7 +85,8 @@ type external struct {
 
 // Observe reads the record that the external name, its ID, names, or
 // without one looks the record up by its name and type, and adopts it when
-// the zone has exactly one: it records its ID as the external name. When the
+// the zone has exactly one, or exactly one of them has the spec's content: it
+// records its ID as the external name. When the
 // record the external name names is gone, it adopts the zone's one record of
 // the spec's name, type and content instead (see find).
 func (e *external) Observe(ctx context.Context, cr *v1alpha1.DNSRecord) (managed.ExternalObservation, error) {
@@ -129,6 +130,8 @@ func (e *external) Observe(ctx context.Context, cr *v1alpha1.DNSRecord) (managed
 
 // find returns the record that the external name names, or without one the
 // zone's one record of the spec's name and type, or nil when there is none.
+// When several records have the spec's name and type, it is the one of them
+// with the spec's content.
 // A record the external name names must have the spec's name and type. When
 // that record is gone, the zone's one record of the spec's name, type and
 // content is returned instead: a create whose response was lost made it, and
@@ -140,6 +143,16 @@ func (e *external) find(ctx context.Context, cr *v1alpha1.DNSRecord) (*cloudflar
 	id := meta.GetExternalName(cr)
 	if id == "" {
 		r, err := e.client.FindDNSRecord(ctx, e.zoneID, p.Name, p.Type, nil)
+		var several *cloudflare.AmbiguousDNSRecordError
+		if errors.As(err, &several) {
+			// A record set: its one record with the spec's content is this
+			// DNSRecord's. With none, the record may have drifted, and
+			// making another would duplicate it, so the ambiguity stands.
+			match, cerr := e.client.FindDNSRecord(ctx, e.zoneID, p.Name, p.Type, &p.Content)
+			if cerr != nil || match != nil {
+				return match, errors.Wrap(cerr, errFind)
+			}
+		}
 		return r, errors.Wrap(err, errFind)
 	}
 	r, err := e.client.GetDNSRecord(ctx, e.zoneID, id)

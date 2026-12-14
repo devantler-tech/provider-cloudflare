@@ -215,9 +215,11 @@ Without the `crossplane.io/external-name` annotation, the provider looks the rec
 and type. When the zone holds exactly one such record, the provider adopts it and records its ID as
 the external name; adopting writes nothing to Cloudflare, and from then on only the fields the spec
 sets that differ from the record are changed. When the zone holds none, `Create` makes it. When it
-holds several, which `A`, `AAAA`, `MX` and `TXT` records often do, the resource reports an error
-until you set the annotation to the ID of the record to manage, which the API's list of the zone's
-DNS records shows. A record the annotation names must have the spec's name and type. Adopting by
+holds several, which `A`, `AAAA`, `MX` and `TXT` records often do, the provider adopts the one whose
+content equals the spec's `content`. When none or several of them have it, the resource reports an
+error until you set the annotation to the ID of the record to manage, which the API's list of the
+zone's DNS records shows; it never makes another record of the set, because the one to manage may
+have drifted. A record the annotation names must have the spec's name and type. Adopting by
 name and type takes whichever single record is there, so for a name and type that will hold several
 records, set the annotation before you add the second one. `status.atProvider` shows the live
 `content`, `ttl`, `proxied`, `priority`, `comment` and `flattenCname`.

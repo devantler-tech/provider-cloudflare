@@ -85,10 +85,23 @@ func TestObserve(t *testing.T) {
 		},
 		"ByIDMissingSeveralWithTheSameContent": {records: []cloudflaretest.Record{apex(), apex()}, externalName: -2, wantErr: "crossplane.io/external-name"},
 		"ByIDOfAnotherRecord":                  {records: []cloudflaretest.Record{other, apex()}, externalName: 0, wantErr: `names the TXT record "example.com", not this DNSRecord's CNAME record "example.com"`},
-		"SeveralRecords": {
-			records:      []cloudflaretest.Record{apex(), {Name: zoneName, Type: typeCNAME, Content: "other.example.net", TTL: 1}},
+		// A record set, such as the apex TXT records: several records share
+		// the name and type, and the one with the spec's content is this
+		// DNSRecord's.
+		"SeveralAdoptsTheOneWithTheContent": {
+			records:      []cloudflaretest.Record{{Name: zoneName, Type: typeCNAME, Content: "other.example.net", TTL: 1}, apex()},
+			externalName: -1, wantExists: true, wantAdopted: true,
+		},
+		// None has the content: the record may have drifted, and making
+		// another would duplicate it, so the provider asks which one it is.
+		"SeveralNoneWithTheContent": {
+			records: []cloudflaretest.Record{
+				{Name: zoneName, Type: typeCNAME, Content: "other.example.net", TTL: 1},
+				{Name: zoneName, Type: typeCNAME, Content: "another.example.net", TTL: 1},
+			},
 			externalName: -1, wantErr: "crossplane.io/external-name",
 		},
+		"SeveralWithTheContent": {records: []cloudflaretest.Record{apex(), apex()}, externalName: -1, wantErr: "crossplane.io/external-name"},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {

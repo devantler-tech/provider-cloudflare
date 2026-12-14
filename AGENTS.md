@@ -89,7 +89,8 @@ base URL's scheme and host; the HTTP client refuses redirects; SDK retries are o
   the zone name. Without it, `Observe` reads the live values but reports that the object does not
   exist, as the README says. A `DNSRecord` is found by the record ID in its annotation, and a record
   of another name or type is an error; it adopts by name and type without an annotation only when
-  exactly one record of that name and type exists; otherwise it needs the external-name annotation.
+  exactly one record of that name and type exists, or, when several do, exactly one of them has the
+  spec's content; otherwise it needs the external-name annotation.
   Adopting records the ID as the external name, saved by the late-initialize update or, with
   `[Observe]`, by the update that adds the finalizer, and writes nothing to Cloudflare. If the
   annotation is removed later under `[Observe]`, the record is looked up by name and type on every
