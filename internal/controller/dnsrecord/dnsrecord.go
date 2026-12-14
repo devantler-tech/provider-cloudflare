@@ -148,9 +148,9 @@ func (e *external) find(ctx context.Context, cr *v1alpha1.DNSRecord) (*cloudflar
 			// A record set: its one record with the spec's content is this
 			// DNSRecord's. With none, the record may have drifted, and
 			// making another would duplicate it, so the ambiguity stands.
-			match, cerr := e.client.FindDNSRecord(ctx, e.zoneID, p.Name, p.Type, &p.Content)
-			if cerr != nil || match != nil {
-				return match, errors.Wrap(cerr, errFind)
+			match, matchErr := e.client.FindDNSRecord(ctx, e.zoneID, p.Name, p.Type, &p.Content)
+			if matchErr != nil || match != nil {
+				return match, errors.Wrap(matchErr, errFind)
 			}
 		}
 		return r, errors.Wrap(err, errFind)

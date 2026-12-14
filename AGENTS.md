@@ -94,8 +94,8 @@ base URL's scheme and host; the HTTP client refuses redirects; SDK retries are o
   Adopting records the ID as the external name, saved by the late-initialize update or, with
   `[Observe]`, by the update that adds the finalizer, and writes nothing to Cloudflare. If the
   annotation is removed later under `[Observe]`, the record is looked up by name and type on every
-  reconcile; a second record of that name and type is then an error that changes nothing, and
-  setting the annotation again ends it. A retry after a lost `Create` adopts the record it made the
+  reconcile. A second record of that name and type is then an error that changes nothing, unless
+  exactly one of the records has the spec's content; setting the annotation again ends the error. A retry after a lost `Create` adopts the record it made the
   same way. When the record the annotation names is gone, only the one record of the spec's name,
   type and content is adopted: a record with other content may be another `DNSRecord`'s in the
   same set. A `DNSRecord` being deleted never adopts this way, so it cannot delete another's
