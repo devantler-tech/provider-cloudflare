@@ -18,8 +18,6 @@ import (
 	"github.com/google/go-cmp/cmp"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/runtime"
-	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
 	"k8s.io/utils/ptr"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
@@ -28,6 +26,7 @@ import (
 	"github.com/devantler-tech/provider-cloudflare/apis/v1alpha1"
 	"github.com/devantler-tech/provider-cloudflare/internal/clients/cloudflare"
 	"github.com/devantler-tech/provider-cloudflare/internal/clients/cloudflare/cloudflaretest"
+	"github.com/devantler-tech/provider-cloudflare/internal/controller/controllertest"
 	"github.com/devantler-tech/provider-cloudflare/internal/controller/reconciler"
 )
 
@@ -60,8 +59,8 @@ func TestReconcileAdoptsWithoutChanging(t *testing.T) {
 			// The CRD defaults the policies to *, which the fake client does
 			// not; without any the reconciler pauses.
 			cr.SetManagementPolicies(tc.policies)
-			kube := fake.NewClientBuilder().WithScheme(newScheme(t)).WithObjects(cr, providerConfig(cr.Namespace), tokenSecret(cr.Namespace)).WithStatusSubresource(cr).Build()
-			rec := managed.NewReconciler(&xpfake.Manager{Client: kube, Scheme: newScheme(t), Logger: logr.Discard()},
+			kube := fake.NewClientBuilder().WithScheme(controllertest.Scheme(t)).WithObjects(cr, providerConfig(cr.Namespace), tokenSecret(cr.Namespace)).WithStatusSubresource(cr).Build()
+			rec := managed.NewReconciler(&xpfake.Manager{Client: kube, Scheme: controllertest.Scheme(t), Logger: logr.Discard()},
 				resource.ManagedKind(v1alpha1.DNSRecordGroupVersionKind),
 				managed.WithTypedExternalConnector[*v1alpha1.DNSRecord](&reconciler.Connector[*v1alpha1.DNSRecord]{
 					Kube: kube, Usage: noUsage{}, Settings: cloudflare.Settings{BaseURL: srv.BaseURL()},
@@ -99,18 +98,6 @@ func TestReconcileAdoptsWithoutChanging(t *testing.T) {
 			}
 		})
 	}
-}
-
-func newScheme(t *testing.T) *runtime.Scheme {
-	t.Helper()
-	scheme := runtime.NewScheme()
-	if err := clientgoscheme.AddToScheme(scheme); err != nil {
-		t.Fatal(err)
-	}
-	if err := v1alpha1.SchemeBuilder.AddToScheme(scheme); err != nil {
-		t.Fatal(err)
-	}
-	return scheme
 }
 
 func providerConfig(ns string) *v1alpha1.ProviderConfig {

@@ -13,7 +13,10 @@ import (
 
 	"github.com/crossplane/crossplane-runtime/v2/pkg/resource"
 	xpv2 "github.com/crossplane/crossplane/apis/v2/core/v2"
+	"k8s.io/apimachinery/pkg/runtime"
+	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
 
+	"github.com/devantler-tech/provider-cloudflare/apis/v1alpha1"
 	"github.com/devantler-tech/provider-cloudflare/internal/clients/cloudflare"
 	"github.com/devantler-tech/provider-cloudflare/internal/clients/cloudflare/cloudflaretest"
 )
@@ -58,4 +61,17 @@ func Leaks(t *testing.T, obj any, err error, secrets ...string) []string {
 // Only gives mg the management policies.
 func Only(mg resource.Managed, policies ...xpv2.ManagementAction) {
 	mg.SetManagementPolicies(policies)
+}
+
+// Scheme registers the Kubernetes and provider APIs used by the fake reconciler clients.
+func Scheme(t *testing.T) *runtime.Scheme {
+	t.Helper()
+	scheme := runtime.NewScheme()
+	if err := clientgoscheme.AddToScheme(scheme); err != nil {
+		t.Fatal(err)
+	}
+	if err := v1alpha1.SchemeBuilder.AddToScheme(scheme); err != nil {
+		t.Fatal(err)
+	}
+	return scheme
 }

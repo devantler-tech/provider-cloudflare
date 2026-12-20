@@ -68,6 +68,16 @@ type Request struct {
 	Header        http.Header
 }
 
+// JSON decodes the captured request body for assertions.
+func (r Request) JSON(t *testing.T) map[string]any {
+	t.Helper()
+	var body map[string]any
+	if err := json.Unmarshal([]byte(r.Body), &body); err != nil {
+		t.Fatal(err)
+	}
+	return body
+}
+
 // A Setting of a zone.
 type Setting struct {
 	Value      json.RawMessage

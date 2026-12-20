@@ -33,6 +33,21 @@ func newClient(t *testing.T) (*cloudflaretest.Server, *Client) {
 	return srv, c
 }
 
+func newClientWithPageSize(t *testing.T, pageSize int) (*cloudflaretest.Server, *Client) {
+	t.Helper()
+	srv, c := newClient(t)
+	if pageSize > 0 {
+		srv.PageSize = pageSize
+	}
+	return srv, c
+}
+
+func newClientWithZone(t *testing.T) (*cloudflaretest.Server, *Client, *cloudflaretest.Zone) {
+	t.Helper()
+	srv, c := newClient(t)
+	return srv, c, srv.AddZone(zone)
+}
+
 func TestNew(t *testing.T) {
 	cases := map[string]struct {
 		base, token string
@@ -160,10 +175,7 @@ func TestZoneID(t *testing.T) {
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
-			srv, c := newClient(t)
-			if tc.pageSize > 0 {
-				srv.PageSize = tc.pageSize
-			}
+			srv, c := newClientWithPageSize(t, tc.pageSize)
 			var ids []string
 			for _, z := range tc.zones {
 				ids = append(ids, srv.AddZone(z).ID)
@@ -209,8 +221,7 @@ func TestSettings(t *testing.T) {
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
-			srv, c := newClient(t)
-			z := srv.AddZone(zone)
+			srv, c, z := newClientWithZone(t)
 			got, err := c.GetSetting(context.Background(), z.ID, tc.setting)
 			if err != nil {
 				t.Fatal(err)

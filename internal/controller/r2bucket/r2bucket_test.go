@@ -79,9 +79,7 @@ func TestObserve(t *testing.T) {
 			if diff := cmp.Diff(want, cr.Status.AtProvider); diff != "" {
 				t.Errorf("status.atProvider: -want, +got:\n%s", diff)
 			}
-			if cr.GetCondition(xpv2.TypeReady).Reason != xpv2.ReasonAvailable {
-				t.Errorf("Ready condition = %+v, want Available", cr.GetCondition(xpv2.TypeReady))
-			}
+			controllertest.CheckReady(t, cr)
 		})
 	}
 }
@@ -162,12 +160,7 @@ func TestUpdate(t *testing.T) {
 			srv.AddBucket(bucketName, eu)
 			cr := newCR(v1alpha1.R2BucketParameters{StorageClass: tc.class})
 			e := NewExternal(c)
-			if _, err := e.Observe(context.Background(), cr); err != nil {
-				t.Fatal(err)
-			}
-			if _, err := e.Update(context.Background(), cr); err != nil {
-				t.Fatal(err)
-			}
+			controllertest.ObserveThenUpdate(t, e, cr)
 			patches := srv.RequestsTo(http.MethodPatch, bucketsPath)
 			if tc.wantClass == "" {
 				if len(patches) != 0 {
@@ -194,9 +187,7 @@ func TestDelete(t *testing.T) {
 	cr := newCR(v1alpha1.R2BucketParameters{})
 	cr.SetDeletionTimestamp(ptr.To(metav1.Now()))
 	e := NewExternal(c)
-	if _, err := e.Observe(context.Background(), cr); err != nil {
-		t.Fatal(err)
-	}
+	controllertest.Observe(t, e, cr)
 	_, err := e.Delete(context.Background(), cr)
 	if err == nil || !strings.Contains(err.Error(), "not empty") || !strings.Contains(err.Error(), "409") {
 		t.Fatalf("Delete() of a bucket with objects: err = %v, want Cloudflare's answer", err)

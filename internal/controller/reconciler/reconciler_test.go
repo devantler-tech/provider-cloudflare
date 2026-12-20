@@ -19,8 +19,6 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	kerrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/runtime"
-	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
 	"k8s.io/utils/ptr"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
@@ -29,6 +27,7 @@ import (
 	"github.com/devantler-tech/provider-cloudflare/apis/v1alpha1"
 	"github.com/devantler-tech/provider-cloudflare/internal/clients/cloudflare"
 	"github.com/devantler-tech/provider-cloudflare/internal/clients/cloudflare/cloudflaretest"
+	"github.com/devantler-tech/provider-cloudflare/internal/controller/controllertest"
 )
 
 const (
@@ -83,18 +82,6 @@ func zoneSetting(ns, kind string) *v1alpha1.ZoneSetting {
 		cr.SetProviderConfigReference(&xpv2.ProviderConfigReference{Kind: kind, Name: configName})
 	}
 	return cr
-}
-
-func newScheme(t *testing.T) *runtime.Scheme {
-	t.Helper()
-	scheme := runtime.NewScheme()
-	if err := clientgoscheme.AddToScheme(scheme); err != nil {
-		t.Fatal(err)
-	}
-	if err := v1alpha1.SchemeBuilder.AddToScheme(scheme); err != nil {
-		t.Fatal(err)
-	}
-	return scheme
 }
 
 func TestNewClient(t *testing.T) {
@@ -178,7 +165,7 @@ func TestNewClient(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			srv := cloudflaretest.New(t)
 			srv.AddZone("example.com")
-			kube := fake.NewClientBuilder().WithScheme(newScheme(t)).WithObjects(tc.objs...).Build()
+			kube := fake.NewClientBuilder().WithScheme(controllertest.Scheme(t)).WithObjects(tc.objs...).Build()
 			usage := &tracker{}
 			c, err := NewClient(context.Background(), kube, usage, cloudflare.Settings{BaseURL: srv.BaseURL()}, tc.mg)
 			if usage.tracked != tc.wantTrack {
@@ -211,7 +198,7 @@ func TestNewClient(t *testing.T) {
 // uses, so the refusal is proven where it matters.
 func TestConnectRefusesBeforeAnyCall(t *testing.T) {
 	srv := cloudflaretest.New(t)
-	kube := fake.NewClientBuilder().WithScheme(newScheme(t)).WithObjects(tokenSecret("crossplane-system", "token", cloudflaretest.Token), cpc("trusted")).Build()
+	kube := fake.NewClientBuilder().WithScheme(controllertest.Scheme(t)).WithObjects(tokenSecret("crossplane-system", "token", cloudflaretest.Token), cpc("trusted")).Build()
 	usage := &tracker{}
 	called := false
 	conn := &Connector[*v1alpha1.ZoneSetting]{Kube: kube, Usage: usage, Settings: cloudflare.Settings{BaseURL: srv.BaseURL()}, External: func(*cloudflare.Client) managedExternal {
@@ -329,7 +316,7 @@ func TestDeleteWithoutCredentials(t *testing.T) {
 	cr := zoneSetting(mrNamespace, v1alpha1.ClusterProviderConfigKind)
 	cr.SetFinalizers([]string{managed.FinalizerName})
 	cr.SetDeletionTimestamp(ptr.To(metav1.Now()))
-	scheme := newScheme(t)
+	scheme := controllertest.Scheme(t)
 	kube := fake.NewClientBuilder().WithScheme(scheme).WithObjects(cr).WithStatusSubresource(cr).Build()
 	usage := &tracker{}
 	r := managed.NewReconciler(&xpfake.Manager{Client: kube, Scheme: scheme, Logger: logr.Discard()},
@@ -369,7 +356,7 @@ func TestConnectWhileDeletingWhenTheKindDeletes(t *testing.T) {
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
 			srv := cloudflaretest.New(t)
-			kube := fake.NewClientBuilder().WithScheme(newScheme(t)).WithObjects(tokenSecret("crossplane-system", "token", cloudflaretest.Token), cpc(tc.allowed)).Build()
+			kube := fake.NewClientBuilder().WithScheme(controllertest.Scheme(t)).WithObjects(tokenSecret("crossplane-system", "token", cloudflaretest.Token), cpc(tc.allowed)).Build()
 			cr := zoneSetting(mrNamespace, v1alpha1.ClusterProviderConfigKind)
 			cr.SetDeletionTimestamp(ptr.To(metav1.Now()))
 			called := false

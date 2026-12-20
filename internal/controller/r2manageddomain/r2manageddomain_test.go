@@ -11,7 +11,6 @@ import (
 	"testing"
 
 	"github.com/crossplane/crossplane-runtime/v2/pkg/meta"
-	xpv2 "github.com/crossplane/crossplane/apis/v2/core/v2"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/utils/ptr"
 
@@ -48,46 +47,32 @@ func TestObserve(t *testing.T) {
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
-			srv, c := controllertest.Client(t)
-			if tc.bucket {
-				b := srv.AddBucket(bucketName, "default")
+			srv, c, b := controllertest.BucketClient(t, bucketName, tc.bucket)
+			if b != nil {
 				srv.Lock()
 				b.ManagedDomain = tc.live
 				srv.Unlock()
 			}
 			cr := newCR(tc.want)
-			obs, err := NewExternal(c).Observe(context.Background(), cr)
-			if err != nil {
-				t.Fatal(err)
-			}
+			obs := controllertest.Observe(t, NewExternal(c), cr)
 			wantDiff := ""
 			if tc.bucket && !tc.wantUpToDate {
 				wantDiff = "enabled"
 			}
-			if obs.ResourceExists != tc.bucket || obs.ResourceUpToDate != tc.wantUpToDate || obs.Diff != wantDiff {
-				t.Fatalf("Observe() = %+v, want exists %t, up to date %t", obs, tc.bucket, tc.wantUpToDate)
-			}
-			if w := srv.Writes(); len(w) != 0 {
-				t.Errorf("Observe() sent %+v", w)
-			}
+			controllertest.CheckObservation(t, obs, tc.bucket, tc.wantUpToDate, wantDiff)
+			controllertest.CheckNoWrites(t, srv, "Observe")
 			if tc.bucket && (cr.Status.AtProvider.Enabled == nil || *cr.Status.AtProvider.Enabled != tc.live) {
 				t.Errorf("status.atProvider.enabled = %v, want %t", cr.Status.AtProvider.Enabled, tc.live)
 			}
-			if tc.bucket && cr.GetCondition(xpv2.TypeReady).Reason != xpv2.ReasonAvailable {
-				t.Errorf("Ready condition = %+v, want Available", cr.GetCondition(xpv2.TypeReady))
+			if tc.bucket {
+				controllertest.CheckReady(t, cr)
 			}
 		})
 	}
 }
 
 func TestObserveWrongExternalName(t *testing.T) {
-	srv, c := controllertest.Client(t)
-	srv.AddBucket(bucketName, "default")
-	cr := newCR(true)
-	meta.SetExternalName(cr, "other")
-	if _, err := NewExternal(c).Observe(context.Background(), cr); err == nil {
-		t.Error("Observe() accepted an external name that is not the bucket name")
-	}
+	controllertest.CheckWrongBucketExternalName(t, bucketName, NewExternal, newCR(true))
 }
 
 func TestObserveDeleted(t *testing.T) {
@@ -124,10 +109,7 @@ func TestCreateUpdateAndDelete(t *testing.T) {
 	if _, err := e.Delete(context.Background(), cr); err != nil {
 		t.Fatal(err)
 	}
-	puts := srv.RequestsTo(http.MethodPut, domainPath)
-	if len(puts) != 3 || puts[0].Body != `{"enabled":true}`+"\n" || puts[1].Body != `{"enabled":false}`+"\n" || puts[2].Body != `{"enabled":false}`+"\n" {
-		t.Fatalf("Create(), Update() and Delete() sent %+v", puts)
-	}
+	controllertest.CheckPutBodies(t, srv, domainPath, `{"enabled":true}`+"\n", `{"enabled":false}`+"\n", `{"enabled":false}`+"\n")
 	if b.ManagedDomain {
 		t.Error("Delete() left public access on")
 	}
@@ -142,12 +124,7 @@ func TestDomainAndIDsNeverLeak(t *testing.T) {
 	domain := "pub-" + b.ID + ".r2.dev"
 	cr := newCR(true)
 	e := NewExternal(c)
-	if _, err := e.Observe(context.Background(), cr); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := e.Update(context.Background(), cr); err != nil {
-		t.Fatal(err)
-	}
+	controllertest.ObserveThenUpdate(t, e, cr)
 	if leaks := controllertest.Leaks(t, cr, nil, domain, b.ID, cloudflaretest.AccountID); len(leaks) != 0 {
 		t.Errorf("the R2ManagedDomain holds %v", leaks)
 	}

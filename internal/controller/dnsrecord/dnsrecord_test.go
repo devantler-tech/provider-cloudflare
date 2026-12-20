@@ -182,9 +182,7 @@ func TestObserve(t *testing.T) {
 			if diff := cmp.Diff(want, cr.Status.AtProvider); diff != "" {
 				t.Errorf("status.atProvider: -want, +got:\n%s", diff)
 			}
-			if cr.GetCondition(xpv2.TypeReady).Reason != xpv2.ReasonAvailable {
-				t.Errorf("Ready condition = %+v, want Available", cr.GetCondition(xpv2.TypeReady))
-			}
+			controllertest.CheckReady(t, cr)
 		})
 	}
 }
@@ -204,7 +202,13 @@ func TestObserveNotARecordID(t *testing.T) {
 	}
 }
 
+func mxPriorityDrift() (cloudflaretest.Record, v1alpha1.DNSRecordParameters) {
+	return cloudflaretest.Record{Name: zoneName, Type: "MX", Content: mailHost, TTL: 1, Priority: ptr.To[int64](10)},
+		v1alpha1.DNSRecordParameters{Type: "MX", Content: mailHost, Priority: ptr.To[int64](20)}
+}
+
 func TestObserveDrift(t *testing.T) {
+	liveMail, desiredMail := mxPriorityDrift()
 	cases := map[string]struct {
 		live     cloudflaretest.Record
 		spec     v1alpha1.DNSRecordParameters
@@ -232,8 +236,8 @@ func TestObserveDrift(t *testing.T) {
 			wantDiff: "comment, flattenCname, proxied, ttl",
 		},
 		"Priority": {
-			live:     cloudflaretest.Record{Name: zoneName, Type: "MX", Content: mailHost, TTL: 1, Priority: ptr.To[int64](10)},
-			spec:     v1alpha1.DNSRecordParameters{Type: "MX", Content: mailHost, Priority: ptr.To[int64](20)},
+			live:     liveMail,
+			spec:     desiredMail,
 			wantDiff: "priority",
 		},
 	}
@@ -311,10 +315,7 @@ func TestObserveLateInitializes(t *testing.T) {
 			if tc.policies != nil {
 				controllertest.Only(cr, tc.policies...)
 			}
-			obs, err := NewExternal(c).Observe(context.Background(), cr)
-			if err != nil {
-				t.Fatal(err)
-			}
+			obs := controllertest.Observe(t, NewExternal(c), cr)
 			if obs.ResourceLateInitialized != tc.wantLateInit {
 				t.Errorf("Observe() late-initialized %t, want %t", obs.ResourceLateInitialized, tc.wantLateInit)
 			}
@@ -404,26 +405,29 @@ func TestObserveDeleted(t *testing.T) {
 }
 
 func TestCreate(t *testing.T) {
-	cases := map[string]struct {
+	cases := []struct {
+		name     string
 		spec     v1alpha1.DNSRecordParameters
 		wantBody string
 	}{
-		"Minimal": {
+		{
+			name:     "Minimal",
 			wantBody: `{"content":"www.example.com","name":"example.com","ttl":1,"type":"CNAME"}`,
 		},
-		"Apex": {
+		{
+			name:     "Apex",
 			spec:     v1alpha1.DNSRecordParameters{TTL: ptr.To[int64](1), Proxied: ptr.To(true), Comment: ptr.To("apex"), FlattenCNAME: ptr.To(false)},
 			wantBody: `{"comment":"apex","content":"www.example.com","name":"example.com","proxied":true,"settings":{"flatten_cname":false},"ttl":1,"type":"CNAME"}`,
 		},
-		"MX": {
+		{
+			name:     "MX",
 			spec:     v1alpha1.DNSRecordParameters{Type: "MX", Content: mailHost, TTL: ptr.To[int64](3600), Priority: ptr.To[int64](10)},
 			wantBody: `{"content":"mail.example.com","name":"example.com","priority":10,"ttl":3600,"type":"MX"}`,
 		},
 	}
-	for name, tc := range cases {
-		t.Run(name, func(t *testing.T) {
-			srv, c := controllertest.Client(t)
-			z := srv.AddZone(zoneName)
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			srv, c, z := controllertest.ZoneClient(t, zoneName)
 			cr := newCR(tc.spec)
 			e := NewExternal(c)
 			obs, err := e.Observe(context.Background(), cr)
@@ -468,13 +472,7 @@ func TestCreateLostAnswerIsAdopted(t *testing.T) {
 	srv, c := controllertest.Client(t)
 	z := srv.AddZone(zoneName)
 	cr := newCR(v1alpha1.DNSRecordParameters{})
-	e := NewExternal(c)
-	if _, err := e.Observe(context.Background(), cr); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := e.Create(context.Background(), cr); err != nil {
-		t.Fatal(err)
-	}
+	controllertest.ObserveThenCreate(t, NewExternal(c), cr)
 	lost := newCR(v1alpha1.DNSRecordParameters{})
 	obs, err := NewExternal(c).Observe(context.Background(), lost)
 	if err != nil || !obs.ResourceExists || meta.GetExternalName(lost) != meta.GetExternalName(cr) {
@@ -486,6 +484,7 @@ func TestCreateLostAnswerIsAdopted(t *testing.T) {
 }
 
 func TestUpdateSendsOnlyUserSetFields(t *testing.T) {
+	liveMail, desiredMail := mxPriorityDrift()
 	cases := map[string]struct {
 		live      cloudflaretest.Record
 		spec      v1alpha1.DNSRecordParameters
@@ -514,8 +513,8 @@ func TestUpdateSendsOnlyUserSetFields(t *testing.T) {
 			wantPatch: `{"settings":{"flatten_cname":true,"ipv4_only":true}}`,
 		},
 		"Priority": {
-			live:      cloudflaretest.Record{Name: zoneName, Type: "MX", Content: mailHost, TTL: 1, Priority: ptr.To[int64](10)},
-			spec:      v1alpha1.DNSRecordParameters{Type: "MX", Content: mailHost, Priority: ptr.To[int64](20)},
+			live:      liveMail,
+			spec:      desiredMail,
 			wantPatch: `{"priority":20}`,
 		},
 	}
@@ -570,9 +569,7 @@ func TestDelete(t *testing.T) {
 	meta.SetExternalName(cr, r.ID)
 	cr.SetDeletionTimestamp(ptr.To(metav1.Now()))
 	e := NewExternal(c)
-	if _, err := e.Observe(context.Background(), cr); err != nil {
-		t.Fatal(err)
-	}
+	controllertest.Observe(t, e, cr)
 	// Someone else deletes the record first: that is success too.
 	srv.Fail(http.MethodDelete, cloudflaretest.Prefix+"/zones/"+z.ID+"/dns_records/"+r.ID, http.StatusNotFound, 81044, "Record does not exist.")
 	if _, err := e.Delete(context.Background(), cr); err != nil {
@@ -605,9 +602,7 @@ func TestIDsNeverLeak(t *testing.T) {
 	secrets := []string{r.ID, z.ID, cloudflaretest.AccountID}
 	cr := newCR(v1alpha1.DNSRecordParameters{Proxied: ptr.To(false)})
 	e := NewExternal(c)
-	if _, err := e.Observe(context.Background(), cr); err != nil {
-		t.Fatal(err)
-	}
+	controllertest.Observe(t, e, cr)
 	srv.Fail(http.MethodPatch, cloudflaretest.Prefix+"/zones/"+z.ID+"/dns_records/"+r.ID, http.StatusForbidden, 10000, msg)
 	_, err := e.Update(context.Background(), cr)
 	if err == nil {

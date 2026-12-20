@@ -265,10 +265,7 @@ func TestCreate(t *testing.T) {
 	if meta.GetExternalName(cr) != tokenName || cr.Status.AtProvider.Status != "active" || cr.Status.AtProvider.ExpiresOn == nil {
 		t.Errorf("Create() set external name %q and status %+v", meta.GetExternalName(cr), cr.Status.AtProvider)
 	}
-	var body map[string]any
-	if err := json.Unmarshal([]byte(srv.RequestsTo(http.MethodPost, tokensPath)[0].Body), &body); err != nil {
-		t.Fatal(err)
-	}
+	body := srv.RequestsTo(http.MethodPost, tokensPath)[0].JSON(t)
 	if body["name"] != tokenName || body["condition"] == nil || body["expires_on"] != "2027-01-01T00:00:00Z" {
 		t.Errorf("Create() sent %v", body)
 	}

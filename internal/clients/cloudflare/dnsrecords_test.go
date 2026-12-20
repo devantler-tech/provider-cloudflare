@@ -82,10 +82,7 @@ func TestFindDNSRecord(t *testing.T) {
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
-			srv, c := newClient(t)
-			if tc.pageSize > 0 {
-				srv.PageSize = tc.pageSize
-			}
+			srv, c := newClientWithPageSize(t, tc.pageSize)
 			z := srv.AddZone(zone)
 			var ids []string
 			for _, r := range tc.records {
@@ -207,8 +204,7 @@ func TestCreateDNSRecord(t *testing.T) {
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
-			srv, c := newClient(t)
-			z := srv.AddZone(zone)
+			srv, c, z := newClientWithZone(t)
 			got, err := c.CreateDNSRecord(context.Background(), z.ID, zone, tc.typ, tc.set)
 			if err != nil {
 				t.Fatal(err)
