@@ -111,12 +111,12 @@ func CheckBucketRuleWrites[T resource.Managed](t *testing.T, srv *cloudflaretest
 }
 
 // CheckAccountIDRedaction checks an error and object and exercises the detection control.
-func CheckAccountIDRedaction(t *testing.T, cr resource.Managed, err error, unredacted string) {
+func CheckAccountIDRedaction(t *testing.T, cr resource.Managed, err error, rawMessage string) {
 	t.Helper()
 	if leaks := Leaks(t, cr, err, cloudflaretest.AccountID); len(leaks) != 0 {
 		t.Errorf("Operation leaked %v: %v", leaks, err)
 	}
-	if leaks := Leaks(t, cr, errors.New(unredacted), cloudflaretest.AccountID); len(leaks) != 1 {
-		t.Errorf("Leaks() found %v in %q, want the account ID", leaks, unredacted)
+	if leaks := Leaks(t, cr, errors.New(rawMessage), cloudflaretest.AccountID); len(leaks) != 1 {
+		t.Errorf("Leaks() found %v in %q, want the account ID", leaks, rawMessage)
 	}
 }
