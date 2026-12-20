@@ -7,14 +7,10 @@ package r2bucketlifecycle
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"net/http"
 	"testing"
 	"time"
 
-	"github.com/crossplane/crossplane-runtime/v2/pkg/meta"
-	xpv2 "github.com/crossplane/crossplane/apis/v2/core/v2"
-	"github.com/google/go-cmp/cmp"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/utils/ptr"
 
@@ -98,46 +94,22 @@ func TestObserve(t *testing.T) {
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
-			srv, c := controllertest.Client(t)
-			if tc.bucket {
-				addExpire(t, srv, srv.AddBucket(bucketName, "default"))
+			srv, c, bucket := controllertest.BucketClient(t, bucketName, tc.bucket)
+			if bucket != nil {
+				addExpire(t, srv, bucket)
 			}
 			cr := newCR(tc.rules...)
-			obs, err := NewExternal(c).Observe(context.Background(), cr)
-			if err != nil {
-				t.Fatal(err)
-			}
-			wantDiff := ""
-			if tc.wantExists && !tc.wantUpToDate {
-				wantDiff = "rules"
-			}
-			if obs.ResourceExists != tc.wantExists || obs.ResourceUpToDate != tc.wantUpToDate || obs.Diff != wantDiff {
-				t.Fatalf("Observe() = %+v, want exists %t, up to date %t", obs, tc.wantExists, tc.wantUpToDate)
-			}
-			if w := srv.Writes(); len(w) != 0 {
-				t.Errorf("Observe() sent %+v", w)
-			}
+			controllertest.CheckBucketRules(t, srv, NewExternal(c), cr, tc.wantExists, tc.wantUpToDate)
 			if !tc.wantExists {
 				return
 			}
-			if diff := cmp.Diff([]string{"Default Multipart Abort Rule", "expire-logs"}, cr.Status.AtProvider.RuleIDs); diff != "" {
-				t.Errorf("status.atProvider.ruleIds: -want, +got:\n%s", diff)
-			}
-			if cr.GetCondition(xpv2.TypeReady).Reason != xpv2.ReasonAvailable {
-				t.Errorf("Ready condition = %+v, want Available", cr.GetCondition(xpv2.TypeReady))
-			}
+			controllertest.CheckBucketRuleStatus(t, cr, cr.Status.AtProvider.RuleIDs, "Default Multipart Abort Rule", "expire-logs")
 		})
 	}
 }
 
 func TestObserveWrongExternalName(t *testing.T) {
-	srv, c := controllertest.Client(t)
-	srv.AddBucket(bucketName, "default")
-	cr := newCR()
-	meta.SetExternalName(cr, "other")
-	if _, err := NewExternal(c).Observe(context.Background(), cr); err == nil {
-		t.Error("Observe() accepted an external name that is not the bucket name")
-	}
+	controllertest.CheckWrongBucketExternalName(t, bucketName, NewExternal, newCR())
 }
 
 func TestObserveDeleted(t *testing.T) {
@@ -161,43 +133,22 @@ func TestCreateAndUpdatePutTheRules(t *testing.T) {
 	srv.AddBucket(bucketName, "default")
 	cr := newCR(expire)
 	e := NewExternal(c)
-	if _, err := e.Create(context.Background(), cr); err != nil {
-		t.Fatal(err)
-	}
-	if meta.GetExternalName(cr) != bucketName {
-		t.Errorf("Create() set external name %q", meta.GetExternalName(cr))
-	}
+	controllertest.CreateBucketSubresource(t, e, cr, bucketName)
 	cr.Spec.ForProvider.Rules = []v1alpha1.R2BucketLifecycleRule{abort}
 	if _, err := e.Update(context.Background(), cr); err != nil {
 		t.Fatal(err)
 	}
-	puts := srv.RequestsTo(http.MethodPut, lifecyclePath)
 	want := []string{
 		`{"rules":[{"id":"expire-logs","enabled":true,"conditions":{"prefix":"logs/"},"deleteObjectsTransition":{"condition":{"type":"Age","maxAge":2592000}},"storageClassTransitions":[{"condition":{"type":"Age","maxAge":86400},"storageClass":"InfrequentAccess"},{"condition":{"type":"Date","date":"2030-01-01T00:00:00Z"},"storageClass":"InfrequentAccess"}]}]}` + "\n",
 		`{"rules":[{"id":"Default Multipart Abort Rule","enabled":true,"conditions":{"prefix":""},"abortMultipartUploadsTransition":{"condition":{"type":"Age","maxAge":604800}}}]}` + "\n",
 	}
-	if len(puts) != 2 || puts[0].Body != want[0] || puts[1].Body != want[1] {
-		t.Fatalf("Create() and Update() sent %+v, want %v", puts, want)
-	}
-	if obs, err := NewExternal(c).Observe(context.Background(), cr); err != nil || !obs.ResourceUpToDate {
-		t.Errorf("Observe() after Update() = %+v, %v; want up to date", obs, err)
-	}
+	controllertest.CheckBucketRuleWrites(t, srv, lifecyclePath, e, cr, want)
 }
 
 func TestDeleteRemovesEveryRule(t *testing.T) {
 	srv, c := controllertest.Client(t)
 	srv.AddBucket(bucketName, "default")
-	cr := newCR(expire)
-	cr.SetDeletionTimestamp(ptr.To(metav1.Now()))
-	if _, err := NewExternal(c).Delete(context.Background(), cr); err != nil {
-		t.Fatal(err)
-	}
-	if puts := srv.RequestsTo(http.MethodPut, lifecyclePath); len(puts) != 1 || puts[0].Body != `{"rules":[]}`+"\n" {
-		t.Fatalf("Delete() sent %+v, want an empty rule set", puts)
-	}
-	if obs, err := NewExternal(c).Observe(context.Background(), cr); err != nil || obs.ResourceExists {
-		t.Errorf("Observe() after Delete() = %+v, %v; want gone", obs, err)
-	}
+	controllertest.DeleteBucketRules(t, srv, lifecyclePath, NewExternal(c), newCR(expire))
 }
 
 // TestIDsNeverLeak proves that the account ID never reaches the
@@ -213,11 +164,5 @@ func TestIDsNeverLeak(t *testing.T) {
 	if err == nil {
 		t.Fatal("Observe() succeeded, want Cloudflare's 400")
 	}
-	if leaks := controllertest.Leaks(t, cr, err, cloudflaretest.AccountID); len(leaks) != 0 {
-		t.Errorf("Observe() leaked %v: %v", leaks, err)
-	}
-	// Negative control: the check finds the ID where it is.
-	if leaks := controllertest.Leaks(t, cr, errors.New(msg), cloudflaretest.AccountID); len(leaks) != 1 {
-		t.Errorf("Leaks() found %v in %q, want the account ID", leaks, msg)
-	}
+	controllertest.CheckAccountIDRedaction(t, cr, err, msg)
 }

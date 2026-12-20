@@ -18,7 +18,6 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	"github.com/devantler-tech/provider-cloudflare/apis/v1alpha1"
-	"github.com/devantler-tech/provider-cloudflare/internal/clients/cloudflare"
 	"github.com/devantler-tech/provider-cloudflare/internal/clients/cloudflare/cloudflaretest"
 	"github.com/devantler-tech/provider-cloudflare/internal/controller/controllertest"
 )
@@ -61,21 +60,6 @@ func patches(srv *cloudflaretest.Server, z *cloudflaretest.Zone, setting string)
 	return out
 }
 
-// noZoneID fails the test if the managed resource or err mentions the zone ID.
-func noZoneID(t *testing.T, z *cloudflaretest.Zone, cr *v1alpha1.ZoneSetting, err error) {
-	t.Helper()
-	b, err2 := json.Marshal(cr)
-	if err2 != nil {
-		t.Fatal(err2)
-	}
-	if strings.Contains(string(b), z.ID) {
-		t.Errorf("the managed resource holds the zone ID: %s", b)
-	}
-	if err != nil && strings.Contains(err.Error(), z.ID) {
-		t.Errorf("error %q holds the zone ID", err)
-	}
-}
-
 func TestObserve(t *testing.T) {
 	cases := map[string]struct {
 		setting, value string
@@ -94,8 +78,7 @@ func TestObserve(t *testing.T) {
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
-			srv, c := controllertest.Client(t)
-			z := srv.AddZone(zoneName)
+			srv, c, z := controllertest.ZoneClient(t, zoneName)
 			cr := created(tc.setting, tc.value)
 			obs, err := NewExternal(c).Observe(context.Background(), cr)
 			if err != nil {
@@ -117,7 +100,7 @@ func TestObserve(t *testing.T) {
 			if w := srv.Writes(); len(w) != 0 {
 				t.Errorf("Observe() sent %+v", w)
 			}
-			noZoneID(t, z, cr, nil)
+			controllertest.CheckZoneIDRedaction(t, z, cr, nil)
 		})
 	}
 }
@@ -157,15 +140,7 @@ func TestObserveWrongExternalName(t *testing.T) {
 	cr := newCR(emailObfuscation, on)
 	// An import that sets the annotation to a zone ID must not repeat the ID
 	// in the error, which ends up in an event and a condition.
-	const zoneID = "023e105f4ecef8ad9ca31a8372d0c353"
-	meta.SetExternalName(cr, zoneID)
-	_, err := NewExternal(c).Observe(context.Background(), cr)
-	if err == nil || !strings.Contains(err.Error(), "is not this ZoneSetting's spec.forProvider.settingId") {
-		t.Fatalf("Observe() error = %v, want the external name mismatch", err)
-	}
-	if strings.Contains(err.Error(), zoneID) {
-		t.Errorf("Observe() error = %v, repeats the annotation", err)
-	}
+	controllertest.CheckZoneAnnotationMismatch(t, NewExternal(c), cr, "is not this ZoneSetting's spec.forProvider.settingId")
 	if n := len(srv.RequestsTo(http.MethodGet, "/")); n != 0 {
 		t.Errorf("Observe() sent %d requests", n)
 	}
@@ -176,12 +151,7 @@ func TestObserveZoneNotFound(t *testing.T) {
 	srv.AddZone("example.org")
 	cr := created(emailObfuscation, off)
 	_, err := NewExternal(c).Observe(context.Background(), cr)
-	if !cloudflare.IsZoneNotFound(err) || !strings.Contains(err.Error(), `no zone named "example.com"`) {
-		t.Fatalf("Observe() error = %v, want the zone not found", err)
-	}
-	if w := srv.Writes(); len(w) != 0 {
-		t.Errorf("Observe() sent %+v", w)
-	}
+	controllertest.CheckMissingZone(t, srv, "Observe", err, `no zone named "example.com"`)
 }
 
 func TestObserveAmbiguousZone(t *testing.T) {
@@ -192,8 +162,8 @@ func TestObserveAmbiguousZone(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), `2 zones named "example.com"`) {
 		t.Fatalf("Observe() error = %v, want the ambiguity", err)
 	}
-	noZoneID(t, a, cr, err)
-	noZoneID(t, b, cr, err)
+	controllertest.CheckZoneIDRedaction(t, a, cr, err)
+	controllertest.CheckZoneIDRedaction(t, b, cr, err)
 }
 
 func TestObserveGetFails(t *testing.T) {
@@ -205,21 +175,14 @@ func TestObserveGetFails(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "cannot get zone setting nel") || !strings.Contains(err.Error(), "403") {
 		t.Fatalf("Observe() error = %v, want the 403", err)
 	}
-	noZoneID(t, z, cr, err)
+	controllertest.CheckZoneIDRedaction(t, z, cr, err)
 }
 
 func TestObserveDeleted(t *testing.T) {
 	srv, c := controllertest.Client(t)
 	srv.AddZone(zoneName)
 	cr := created(emailObfuscation, off)
-	cr.SetDeletionTimestamp(&metav1.Time{Time: time.Now()})
-	obs, err := NewExternal(c).Observe(context.Background(), cr)
-	if err != nil || obs.ResourceExists {
-		t.Fatalf("Observe() = %+v, %v; want nothing left to delete", obs, err)
-	}
-	if n := len(srv.RequestsTo(http.MethodGet, "/")); n != 0 {
-		t.Errorf("Observe() of a deleted ZoneSetting sent %d requests", n)
-	}
+	controllertest.CheckObserveNoOpDelete(t, srv, NewExternal(c), cr)
 }
 
 func TestCreate(t *testing.T) {
@@ -247,8 +210,7 @@ func TestCreate(t *testing.T) {
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
-			srv, c := controllertest.Client(t)
-			z := srv.AddZone(zoneName)
+			srv, c, z := controllertest.ZoneClient(t, zoneName)
 			cr := newCR(tc.setting, tc.value)
 			e := NewExternal(c)
 			if obs, err := e.Observe(context.Background(), cr); err != nil || obs.ResourceExists {
@@ -270,11 +232,8 @@ func TestCreate(t *testing.T) {
 				t.Errorf("setting = %s, want %s", live, tc.wantValue)
 			}
 			// The next reconcile finds the setting up to date.
-			obs, err := NewExternal(c).Observe(context.Background(), cr)
-			if err != nil || !obs.ResourceExists || !obs.ResourceUpToDate {
-				t.Fatalf("Observe() after Create = %+v, %v; want up to date", obs, err)
-			}
-			noZoneID(t, z, cr, nil)
+			controllertest.CheckCreatedUpToDate(t, NewExternal(c), cr)
+			controllertest.CheckZoneIDRedaction(t, z, cr, nil)
 		})
 	}
 }
@@ -294,7 +253,7 @@ func TestCreateFails(t *testing.T) {
 	if meta.GetExternalName(cr) != "" {
 		t.Error("a failed Create() set the external name")
 	}
-	noZoneID(t, z, cr, err)
+	controllertest.CheckZoneIDRedaction(t, z, cr, err)
 }
 
 func TestUpdate(t *testing.T) {
@@ -315,7 +274,7 @@ func TestUpdate(t *testing.T) {
 	if string(cr.Status.AtProvider.Value.Raw) != `{"enabled":false}` {
 		t.Errorf("status.atProvider.value = %s, want the new value", cr.Status.AtProvider.Value.Raw)
 	}
-	noZoneID(t, z, cr, nil)
+	controllertest.CheckZoneIDRedaction(t, z, cr, nil)
 }
 
 func TestUpdateWithoutObserve(t *testing.T) {
@@ -334,24 +293,14 @@ func TestUpdateZoneNotFound(t *testing.T) {
 	srv, c := controllertest.Client(t)
 	cr := created(emailObfuscation, off)
 	_, err := NewExternal(c).Update(context.Background(), cr)
-	if !cloudflare.IsZoneNotFound(err) {
-		t.Fatalf("Update() error = %v, want the zone not found", err)
-	}
-	if w := srv.Writes(); len(w) != 0 {
-		t.Errorf("Update() sent %+v", w)
-	}
+	controllertest.CheckMissingZone(t, srv, "Update", err, "")
 }
 
 func TestDeleteIsANoOp(t *testing.T) {
 	srv, c := controllertest.Client(t)
 	z := srv.AddZone(zoneName)
 	cr := created(emailObfuscation, off)
-	if _, err := NewExternal(c).Delete(context.Background(), cr); err != nil {
-		t.Fatal(err)
-	}
-	if n := len(srv.RequestsTo(http.MethodGet, "/")) + len(srv.Writes()); n != 0 {
-		t.Errorf("Delete() sent %d requests", n)
-	}
+	controllertest.CheckNoOpDelete(t, srv, NewExternal(c), cr)
 	srv.Lock()
 	defer srv.Unlock()
 	if v := string(z.Settings[emailObfuscation].Value); v != on {

@@ -50,10 +50,7 @@ func TestFindToken(t *testing.T) {
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
-			srv, c := newClient(t)
-			if tc.pageSize > 0 {
-				srv.PageSize = tc.pageSize
-			}
+			srv, c := newClientWithPageSize(t, tc.pageSize)
 			var ids []string
 			for _, n := range tc.names {
 				ids = append(ids, srv.AddToken(n, definition).ID)
@@ -123,10 +120,7 @@ func TestCreateUpdateDeleteToken(t *testing.T) {
 	if fake == nil || value != fake.Value || tok.Name != tokenName || tok.Status != "active" {
 		t.Fatalf("CreateToken() = %+v, %q", tok, value)
 	}
-	var body map[string]any
-	if err := json.Unmarshal([]byte(srv.RequestsTo(http.MethodPost, tokensPath)[0].Body), &body); err != nil {
-		t.Fatal(err)
-	}
+	body := srv.RequestsTo(http.MethodPost, tokensPath)[0].JSON(t)
 	if body["name"] != tokenName || body["expires_on"] != "2027-01-01T00:00:00Z" || body["status"] != nil || body["policies"] == nil || body["condition"] == nil {
 		t.Errorf("CreateToken() sent %v", body)
 	}

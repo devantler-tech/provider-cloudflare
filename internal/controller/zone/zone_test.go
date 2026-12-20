@@ -68,9 +68,7 @@ func TestObserve(t *testing.T) {
 			if diff := cmp.Diff(want, cr.Status.AtProvider); diff != "" {
 				t.Errorf("status.atProvider: -want, +got:\n%s", diff)
 			}
-			if cr.GetCondition(xpv2.TypeReady).Reason != xpv2.ReasonAvailable {
-				t.Errorf("Ready condition = %+v, want Available", cr.GetCondition(xpv2.TypeReady))
-			}
+			controllertest.CheckReady(t, cr)
 			if cr.Spec.ForProvider.Type != tc.typ || meta.GetExternalName(cr) != "" {
 				t.Errorf("Observe() without LateInitialize changed the spec or the external name")
 			}
@@ -103,10 +101,7 @@ func TestObserveLateInitializes(t *testing.T) {
 			if tc.policies != nil {
 				controllertest.Only(cr, tc.policies...)
 			}
-			obs, err := NewExternal(c).Observe(context.Background(), cr)
-			if err != nil {
-				t.Fatal(err)
-			}
+			obs := controllertest.Observe(t, NewExternal(c), cr)
 			if obs.ResourceLateInitialized != (tc.want != nil) || !obs.ResourceUpToDate {
 				t.Errorf("Observe() = %+v, want late-initialized %t and up to date", obs, tc.want != nil)
 			}
@@ -149,13 +144,7 @@ func TestObserveDeleted(t *testing.T) {
 func TestCreate(t *testing.T) {
 	srv, c := controllertest.Client(t)
 	cr := newCR(ptr.To("partial"))
-	e := NewExternal(c)
-	if _, err := e.Observe(context.Background(), cr); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := e.Create(context.Background(), cr); err != nil {
-		t.Fatal(err)
-	}
+	controllertest.ObserveThenCreate(t, NewExternal(c), cr)
 	if len(srv.Zones) != 1 || meta.GetExternalName(cr) != zoneName {
 		t.Fatalf("Create() made %d zones and external name %q", len(srv.Zones), meta.GetExternalName(cr))
 	}
@@ -193,12 +182,7 @@ func TestUpdate(t *testing.T) {
 			srv.AddZone(zoneName)
 			cr := newCR(tc.typ)
 			e := NewExternal(c)
-			if _, err := e.Observe(context.Background(), cr); err != nil {
-				t.Fatal(err)
-			}
-			if _, err := e.Update(context.Background(), cr); err != nil {
-				t.Fatal(err)
-			}
+			controllertest.ObserveThenUpdate(t, e, cr)
 			patches := srv.RequestsTo(http.MethodPatch, cloudflaretest.Prefix+"/zones/")
 			if tc.wantPatch == "" {
 				if len(patches) != 0 {
@@ -229,9 +213,7 @@ func TestDelete(t *testing.T) {
 	cr := newCR(nil)
 	cr.SetDeletionTimestamp(ptr.To(metav1.Now()))
 	e := NewExternal(c)
-	if _, err := e.Observe(context.Background(), cr); err != nil {
-		t.Fatal(err)
-	}
+	controllertest.Observe(t, e, cr)
 	if _, err := e.Delete(context.Background(), cr); err != nil {
 		t.Fatal(err)
 	}
@@ -256,9 +238,7 @@ func TestIDsNeverLeak(t *testing.T) {
 	msg := "zone " + z.ID + " of account " + cloudflaretest.AccountID
 	cr := newCR(ptr.To("partial"))
 	e := NewExternal(c)
-	if _, err := e.Observe(context.Background(), cr); err != nil {
-		t.Fatal(err)
-	}
+	controllertest.Observe(t, e, cr)
 	srv.Fail(http.MethodPatch, cloudflaretest.Prefix+"/zones/"+z.ID, http.StatusForbidden, 1068, msg)
 	_, err := e.Update(context.Background(), cr)
 	if err == nil {
