@@ -3,12 +3,17 @@ kind: Provider
 metadata:
   name: provider-cloudflare
   annotations:
-    meta.crossplane.io/source: github.com/devantler-tech/provider-cloudflare
+    meta.crossplane.io/maintainer: Devantler Tech <https://devantler.tech>
+    meta.crossplane.io/source: https://github.com/devantler-tech/provider-cloudflare
     meta.crossplane.io/license: Apache-2.0
-    meta.crossplane.io/description: |
-      A native Crossplane provider for Cloudflare zone settings and a zone's
-      bot management configuration. It finds zones by name, so no zone ID is
-      ever written down, and authenticates with an API token from a Secret.
+    meta.crossplane.io/description: Manage Cloudflare zones, DNS records, R2 buckets and account API tokens as Kubernetes resources.
+    meta.crossplane.io/readme: |
+      A native Go Crossplane provider for Cloudflare. It manages zones, zone
+      settings, bot management, DNS records, account API tokens, and R2 buckets
+      with their lifecycle rules, locks and managed domains.
+
+      It authenticates with an API token from a Kubernetes Secret. Installation
+      and examples: https://github.com/devantler-tech/provider-cloudflare#readme
 spec:
   capabilities:
     - SafeStart
