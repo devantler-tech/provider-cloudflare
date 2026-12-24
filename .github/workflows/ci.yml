@@ -193,8 +193,14 @@ jobs:
       - name: Vendor Dependencies
         run: make vendor vendor.check
 
+      # `make test` runs every test twice, once more for the coverage, and one package at a time.
       - name: Run Unit Tests
-        run: make -j2 test
+        env:
+          CGO_ENABLED: "0"
+        run: |
+          mkdir -p _output/tests/linux_amd64
+          # -trimpath like the other builds, so that this reuses the packages they have compiled.
+          go test -trimpath -covermode=count -coverprofile=_output/tests/linux_amd64/coverage.txt ./...
 
       - name: Publish Unit Test Coverage
         uses: codecov/codecov-action@57e3a136b779b570ffcdbf80b3bdc90e7fab3de2 # v6.0.0
