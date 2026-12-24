@@ -90,7 +90,9 @@ base URL's scheme and host; the HTTP client refuses redirects; SDK retries are o
   (`WithDeterministicExternalName`). A `ZoneSetting` or `BotManagement` is never created, so the
   annotation is what says it is managed: to only observe one, set it yourself, to the setting ID or
   the zone name. Without it, `Observe` reads the live values but reports that the object does not
-  exist, as the README says. A `DNSRecord` is found by the record ID in its annotation, and a record
+  exist, as the README says, or an error when the policies allow `Update` but not `Create`: the
+  managed reconciler never calls `Update` for a missing object, so nothing would be enforced
+  (`CheckEnforced`, `TestObserveUnenforced`). A `DNSRecord` is found by the record ID in its annotation, and a record
   of another name or type is an error; it adopts by name and type without an annotation only when
   exactly one record of that name and type exists, or, when several do, exactly one of them has the
   spec's content and this reconcile saves its ID (`savesExternalName`); otherwise it needs the

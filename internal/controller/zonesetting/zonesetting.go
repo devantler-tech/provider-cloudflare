@@ -84,7 +84,7 @@ func (e *external) Observe(ctx context.Context, cr *v1alpha1.ZoneSetting) (manag
 		return managed.ExternalObservation{}, err
 	}
 	if meta.GetExternalName(cr) == "" {
-		return managed.ExternalObservation{}, nil
+		return managed.ExternalObservation{}, reconciler.CheckEnforced(cr, p.SettingID)
 	}
 	cr.SetConditions(xpv2.Available())
 	same, err := matches(p.Value, e.live.Value)
