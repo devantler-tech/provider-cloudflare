@@ -33,11 +33,11 @@ All are namespaced, in the API group `cloudflare.m.crossplane.io/v1alpha1`.
 ## Install
 
 You need a Kubernetes cluster with Crossplane v2 installed. Apply
-[`examples/install.yaml`](examples/install.yaml), with the tag changed to a
-[released version](https://github.com/devantler-tech/provider-cloudflare/releases):
+[`examples/install.yaml`](examples/install.yaml), which names a recent
+[release](https://github.com/devantler-tech/provider-cloudflare/releases):
 
 ```sh
-kubectl apply -f examples/install.yaml
+kubectl apply -f https://raw.githubusercontent.com/devantler-tech/provider-cloudflare/main/examples/install.yaml
 kubectl get providers.pkg.crossplane.io provider-cloudflare
 ```
 

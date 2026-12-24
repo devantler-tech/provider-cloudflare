@@ -1,5 +1,5 @@
 ---
-# Installs the provider. Replace the tag with a released version.
+# Installs the provider. Renovate proposes each new release once a week.
 #
 # The provider authenticates to Cloudflare with an API token that a
 # ProviderConfig or ClusterProviderConfig names; see examples/providerconfig/.
@@ -8,4 +8,4 @@ kind: Provider
 metadata:
   name: provider-cloudflare
 spec:
-  package: ghcr.io/devantler-tech/provider-cloudflare:v0.1.0
+  package: ghcr.io/devantler-tech/provider-cloudflare:v1.4.2
