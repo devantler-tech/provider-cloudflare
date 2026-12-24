@@ -37,6 +37,9 @@ the official SDK, `github.com/cloudflare/cloudflare-go/v7`.
 | `hack/validate-examples.sh`                  | applies `examples/` to a throwaway cluster with `--dry-run=server` (CI)        |
 | `build/`                                     | the `crossplane/build` submodule: make targets for build, lint, test, xpkg     |
 
+The user documentation is `README.md` (install, configure, delete, operate) and `docs/resources.md`
+(how each kind behaves). Where this file says the README says something, it may be in either.
+
 ## Authentication
 
 A Cloudflare API token, the value of one key of a Secret. A namespaced `ProviderConfig` reads it from
