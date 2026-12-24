@@ -191,6 +191,10 @@ change costs three more requests (it reads the live state again right before wri
 zone costs two (it finds the account first), and every other change one. The provider logs no token,
 token value, zone, account or token ID, request URL or body, and puts none in conditions or events.
 
+Only one provider pod works at a time, even during a rollout (`--leader-election`, on by default).
+The provider reads a Secret directly when a resource or provider config names it, and keeps no
+others in memory; `--enable-secret-cache` caches every Secret it may list instead.
+
 ## Contribute
 
 Build and test with `make` (see [`AGENTS.md`](AGENTS.md) for the layout and the checks a change must
