@@ -90,7 +90,7 @@ func (e *external) Observe(ctx context.Context, cr *v1alpha1.BotManagement) (man
 	}
 	e.managed = p.DeepCopy()
 	if meta.GetExternalName(cr) == "" {
-		return managed.ExternalObservation{}, nil
+		return managed.ExternalObservation{}, reconciler.CheckEnforced(cr, p.ZoneName)
 	}
 	cr.SetConditions(xpv2.Available())
 	drifted := drift(*p, e.live.BotManagementFields)

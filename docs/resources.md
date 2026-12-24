@@ -14,10 +14,12 @@ account token that already exists is adopted, never created again, so its resour
 because a zone may hold several records of one name and type: see [DNSRecord](#dnsrecord).
 
 A zone always has every setting and a bot management configuration, so for a `ZoneSetting` and a
-`BotManagement` nothing is created: `Create` sets the values and records the external name. To manage
-one without `Create`, such as with `spec.managementPolicies: [Observe]`, set its
+`BotManagement` nothing is created: `Create` sets the values and records the external name. To only
+observe one, with `spec.managementPolicies: [Observe]`, set its
 `crossplane.io/external-name` annotation yourself, to the setting ID for a `ZoneSetting` or the zone name for a `BotManagement`.
-Without it, the provider reads the live values but reports that the object does not exist.
+Without it, the provider reads the live values but reports that the object does not exist. When the
+policies allow `Update` but not `Create`, the annotation is required: without it nothing is written,
+and the resource shows an error that says so.
 
 ## Zone
 

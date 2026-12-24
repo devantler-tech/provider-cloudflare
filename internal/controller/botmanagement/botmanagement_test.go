@@ -145,6 +145,12 @@ func TestObserveBeforeCreate(t *testing.T) {
 	}
 }
 
+func TestObserveUnenforced(t *testing.T) {
+	srv, c := controllertest.Client(t)
+	srv.AddZone(zoneName)
+	controllertest.CheckUnenforced(t, NewExternal(c), newCR(devantlerTech()), zoneName)
+}
+
 func TestObserveWrongExternalName(t *testing.T) {
 	srv, c := controllertest.Client(t)
 	srv.AddZone(zoneName)

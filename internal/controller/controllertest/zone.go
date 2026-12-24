@@ -13,6 +13,7 @@ import (
 	"github.com/crossplane/crossplane-runtime/v2/pkg/meta"
 	"github.com/crossplane/crossplane-runtime/v2/pkg/reconciler/managed"
 	"github.com/crossplane/crossplane-runtime/v2/pkg/resource"
+	xpv2 "github.com/crossplane/crossplane/apis/v2/core/v2"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/utils/ptr"
 
@@ -79,5 +80,34 @@ func CheckNoOpDelete[T resource.Managed](t *testing.T, srv *cloudflaretest.Serve
 	}
 	if n := len(srv.RequestsTo(http.MethodGet, "/")) + len(srv.Writes()); n != 0 {
 		t.Errorf("Delete() sent %d requests", n)
+	}
+}
+
+// CheckUnenforced checks which management policies make Observe refuse cr,
+// which has no external name: those that allow Update but not Create, because
+// the managed reconciler would never call Update.
+func CheckUnenforced[T resource.Managed](t *testing.T, e managed.TypedExternalClient[T], cr T, wantName string) {
+	t.Helper()
+	o, c, u := xpv2.ManagementActionObserve, xpv2.ManagementActionCreate, xpv2.ManagementActionUpdate
+	for _, tc := range []struct {
+		policies xpv2.ManagementPolicies
+		refused  bool
+	}{
+		{policies: nil},
+		{policies: xpv2.ManagementPolicies{xpv2.ManagementActionAll}},
+		{policies: xpv2.ManagementPolicies{o}},
+		{policies: xpv2.ManagementPolicies{o, c}},
+		{policies: xpv2.ManagementPolicies{o, c, u}},
+		{policies: xpv2.ManagementPolicies{o, u}, refused: true},
+		{policies: xpv2.ManagementPolicies{o, u, xpv2.ManagementActionLateInitialize}, refused: true},
+	} {
+		cr.SetManagementPolicies(tc.policies)
+		obs, err := e.Observe(context.Background(), cr)
+		if obs.ResourceExists || (err != nil) != tc.refused {
+			t.Errorf("policies %v: Observe() = %+v, %v; want an error: %t", tc.policies, obs, err, tc.refused)
+		}
+		if tc.refused && err != nil && !strings.Contains(err.Error(), wantName) {
+			t.Errorf("policies %v: error %q does not name the annotation value %q", tc.policies, err, wantName)
+		}
 	}
 }

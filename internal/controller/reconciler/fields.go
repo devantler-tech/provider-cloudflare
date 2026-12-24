@@ -26,6 +26,27 @@ func CheckExternalName(mg metav1.Object, want, msg string) error {
 	return nil
 }
 
+// errUnnamed is what CheckEnforced reports.
+const errUnnamed = "nothing is written: spec.managementPolicies allows Update but not Create, so set the crossplane.io/external-name annotation to %q"
+
+// CheckEnforced returns an error when mg, which always exists in Cloudflare,
+// has no external name, and its management policies allow Update but not
+// Create. Observe then reports it missing, and the managed reconciler would
+// mark it Synced without ever calling Update.
+func CheckEnforced(mg resource.Managed, want string) error {
+	if meta.GetExternalName(mg) == "" && allows(mg, xpv2.ManagementActionUpdate) && !allows(mg, xpv2.ManagementActionCreate) {
+		return errors.Errorf(errUnnamed, want)
+	}
+	return nil
+}
+
+// allows reports whether mg's management policies allow action. Without
+// policies every action is taken.
+func allows(mg resource.Managed, action xpv2.ManagementAction) bool {
+	p := mg.GetManagementPolicies()
+	return len(p) == 0 || slices.Contains(p, xpv2.ManagementActionAll) || slices.Contains(p, action)
+}
+
 // UserSet returns the parameters the user set: kept, the copy of the spec
 // that Observe took before it late-initialized the spec, or the spec when
 // Observe kept none. Update compares and sends these, so that it never sends
@@ -73,8 +94,7 @@ func Drift(fields map[string]bool) []string {
 // add its finalizer, so the provider must check this itself: it cannot rely
 // on the reconciler skipping the late-initialization update.
 func LateInitializes(mg resource.Managed) bool {
-	p := mg.GetManagementPolicies()
-	return len(p) == 0 || slices.Contains(p, xpv2.ManagementActionAll) || slices.Contains(p, xpv2.ManagementActionLateInitialize)
+	return allows(mg, xpv2.ManagementActionLateInitialize)
 }
 
 // OneOf returns v when it is one of the values the CRD accepts, else nil.
