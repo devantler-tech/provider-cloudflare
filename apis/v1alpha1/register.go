@@ -7,8 +7,9 @@ package v1alpha1
 import (
 	"reflect"
 
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
-	"sigs.k8s.io/controller-runtime/pkg/scheme"
 )
 
 // Package type metadata.
@@ -22,7 +23,7 @@ var (
 	SchemeGroupVersion = schema.GroupVersion{Group: Group, Version: Version}
 
 	// SchemeBuilder is used to add go types to the GroupVersionKind scheme
-	SchemeBuilder = &scheme.Builder{GroupVersion: SchemeGroupVersion}
+	SchemeBuilder = runtime.NewSchemeBuilder(addKnownTypes)
 )
 
 // ProviderConfig type metadata.
@@ -111,17 +112,22 @@ var (
 	DNSRecordGroupVersionKind = SchemeGroupVersion.WithKind(DNSRecordKind)
 )
 
-func init() {
-	SchemeBuilder.Register(&ProviderConfig{}, &ProviderConfigList{})
-	SchemeBuilder.Register(&ProviderConfigUsage{}, &ProviderConfigUsageList{})
-	SchemeBuilder.Register(&ClusterProviderConfig{}, &ClusterProviderConfigList{})
-	SchemeBuilder.Register(&ZoneSetting{}, &ZoneSettingList{})
-	SchemeBuilder.Register(&BotManagement{}, &BotManagementList{})
-	SchemeBuilder.Register(&Zone{}, &ZoneList{})
-	SchemeBuilder.Register(&R2Bucket{}, &R2BucketList{})
-	SchemeBuilder.Register(&R2BucketLock{}, &R2BucketLockList{})
-	SchemeBuilder.Register(&R2BucketLifecycle{}, &R2BucketLifecycleList{})
-	SchemeBuilder.Register(&R2ManagedDomain{}, &R2ManagedDomainList{})
-	SchemeBuilder.Register(&AccountToken{}, &AccountTokenList{})
-	SchemeBuilder.Register(&DNSRecord{}, &DNSRecordList{})
+// addKnownTypes registers every kind and its list.
+func addKnownTypes(s *runtime.Scheme) error {
+	s.AddKnownTypes(SchemeGroupVersion,
+		&ProviderConfig{}, &ProviderConfigList{},
+		&ProviderConfigUsage{}, &ProviderConfigUsageList{},
+		&ClusterProviderConfig{}, &ClusterProviderConfigList{},
+		&ZoneSetting{}, &ZoneSettingList{},
+		&BotManagement{}, &BotManagementList{},
+		&Zone{}, &ZoneList{},
+		&R2Bucket{}, &R2BucketList{},
+		&R2BucketLock{}, &R2BucketLockList{},
+		&R2BucketLifecycle{}, &R2BucketLifecycleList{},
+		&R2ManagedDomain{}, &R2ManagedDomainList{},
+		&AccountToken{}, &AccountTokenList{},
+		&DNSRecord{}, &DNSRecordList{},
+	)
+	metav1.AddToGroupVersion(s, SchemeGroupVersion)
+	return nil
 }
