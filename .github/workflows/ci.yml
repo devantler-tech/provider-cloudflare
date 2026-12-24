@@ -193,7 +193,7 @@ jobs:
       - name: Vendor Dependencies
         run: make vendor vendor.check
 
-      # `make test` runs every test twice, once more for the coverage, and one package at a time.
+      # `make test` runs every test twice, and the coverage run takes only two packages at a time.
       - name: Run Unit Tests
         env:
           CGO_ENABLED: "0"
