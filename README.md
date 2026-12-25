@@ -152,7 +152,7 @@ Then start from the examples:
 - [`accounttoken-observe.yaml`](examples/accounttoken-observe.yaml) — see when an existing account
   API token expires and when it was last used.
 - [`accounttoken.yaml`](examples/accounttoken.yaml) — manage an account API token whose definition
-  comes from a Secret.
+  comes from a Secret that you create first; the file shows its content.
 
 [Resources](docs/resources.md) explains each kind's fields, how an existing object is found and
 adopted, and how to only observe one.
