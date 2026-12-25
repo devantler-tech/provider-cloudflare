@@ -134,9 +134,16 @@ Rules are compared in any order, and Cloudflare's rules that the spec does not l
 
 ## AccountToken
 
-An account API token, found by its `name`. Its definition — the policies, with their permission group
-IDs and resources, the IP conditions and the dates — is private, so it is never in the managed
-resource, its status, its events or its errors: the provider reads it from the key
+An account API token, found by its `name`. To only watch one, set
+`spec.managementPolicies: [Observe]` and leave `definitionSecretRef` out: `status.atProvider` then
+shows when the token expires and when it was last used. To be warned in time, alert on
+`status.atProvider.expiresOn`. Cloudflare no longer lists an expired token: `Synced` then turns
+`False`, while `Ready` stays `True` and the status keeps its last values. See
+[`accounttoken-observe.yaml`](../examples/accounttoken-observe.yaml).
+
+To create or update a token, the provider needs its definition: the policies, with their permission
+group IDs and resources, the IP conditions and the dates. The definition is private, so it is never
+in the managed resource, its status, its events or its errors: the provider reads it from the key
 `definitionSecretRef.key` of the Secret `definitionSecretRef.name` in the resource's namespace, which
 should come from a secret store, for example through an ExternalSecret. The value is the JSON that
 the Cloudflare API takes; see [`accounttoken.yaml`](../examples/accounttoken.yaml). `condition`,
@@ -150,7 +157,7 @@ without one. An adopted token's value is never known: to get a new value, delete
 Cloudflare and let the provider create it again. `Update` changes the definition only, never the
 token's name or its active or disabled status. `status.atProvider` shows the token's `status` and
 its dates. Cloudflare's token list leaves out expired tokens, so the provider cannot see one: it
-creates a new token of the same name if Create is allowed, and otherwise reports that none exists.
+creates a new token of the same name if `Create` is allowed.
 
 ## External names
 

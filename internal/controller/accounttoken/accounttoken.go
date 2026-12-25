@@ -8,6 +8,7 @@ package accounttoken
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	"github.com/crossplane/crossplane-runtime/v2/pkg/controller"
@@ -80,7 +81,10 @@ type external struct {
 // Observe finds the token by its name and compares its definition with the
 // one in the Secret. A token of that name is adopted, so the provider never
 // creates a second one. While the AccountToken is being deleted the Secret
-// is not read: deletion must not wait on it.
+// is not read: deletion must not wait on it. Without a definition there is
+// nothing to compare, so the token is up to date. Nor can one be created, so a
+// missing token is an error, except under only Observe: the managed reconciler
+// reports that itself, and polls less often than after an error.
 func (e *external) Observe(ctx context.Context, cr *v1alpha1.AccountToken) (managed.ExternalObservation, error) {
 	p := cr.Spec.ForProvider
 	if err := reconciler.CheckExternalName(cr, p.Name, errExternalName); err != nil {
@@ -92,11 +96,18 @@ func (e *external) Observe(ctx context.Context, cr *v1alpha1.AccountToken) (mana
 	}
 	e.token = t
 	if t == nil {
+		if reportsMissing(cr) {
+			return managed.ExternalObservation{}, errors.New(errGone)
+		}
 		return managed.ExternalObservation{}, nil
 	}
 	cr.Status.AtProvider = observation(t)
 	if meta.WasDeleted(cr) {
 		return managed.ExternalObservation{ResourceExists: true}, nil
+	}
+	if p.DefinitionSecretRef == nil {
+		cr.SetConditions(xpv2.Available())
+		return managed.ExternalObservation{ResourceExists: true, ResourceUpToDate: true}, nil
 	}
 	def, err := readDefinition(ctx, e.kube, cr)
 	if err != nil {
@@ -111,6 +122,16 @@ func (e *external) Observe(ctx context.Context, cr *v1alpha1.AccountToken) (mana
 		diff = "definition"
 	}
 	return managed.ExternalObservation{ResourceExists: true, ResourceUpToDate: upToDate, Diff: diff}, nil
+}
+
+// reportsMissing returns whether Observe itself must report a missing token:
+// without a definition, outside deletion, and when the management policies allow
+// more than Observe.
+func reportsMissing(cr *v1alpha1.AccountToken) bool {
+	return cr.Spec.ForProvider.DefinitionSecretRef == nil && !meta.WasDeleted(cr) &&
+		slices.ContainsFunc(cr.GetManagementPolicies(), func(a xpv2.ManagementAction) bool {
+			return a != xpv2.ManagementActionObserve
+		})
 }
 
 // Create creates the token and publishes its value, which Cloudflare shows

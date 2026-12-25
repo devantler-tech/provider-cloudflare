@@ -80,7 +80,9 @@ spec:
                       Cloudflare's API takes it: a JSON object with policies, and
                       optionally condition, not_before and expires_on. The definition is
                       private; the provider never copies it into the managed resource, an
-                      event or a log.
+                      event or a log. It is required unless spec.managementPolicies leaves
+                      out Create, Update and *. Without it, the provider only shows the
+                      token's status and dates.
                     properties:
                       key:
                         description: Key of the Secret whose value is the definition.
@@ -109,7 +111,6 @@ spec:
                     - message: spec.forProvider.name is immutable
                       rule: self == oldSelf
                 required:
-                - definitionSecretRef
                 - name
                 type: object
               managementPolicies:
@@ -170,6 +171,11 @@ spec:
             required:
             - forProvider
             type: object
+            x-kubernetes-validations:
+            - message: spec.forProvider.definitionSecretRef is required unless spec.managementPolicies
+                leaves out Create, Update and *
+              rule: has(self.forProvider.definitionSecretRef) || !('*' in self.managementPolicies
+                || 'Create' in self.managementPolicies || 'Update' in self.managementPolicies)
           status:
             description: An AccountTokenStatus represents the observed state of an
               AccountToken.

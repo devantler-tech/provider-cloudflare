@@ -26,7 +26,7 @@ adopted, never created a second time.
 | `R2BucketLock`      | the lock rules of an R2 bucket                                                         |
 | `R2BucketLifecycle` | the lifecycle rules of an R2 bucket                                                    |
 | `R2ManagedDomain`   | whether an R2 bucket is public at its managed `r2.dev` domain                          |
-| `AccountToken`      | an account-owned API token, whose private definition comes from a Secret               |
+| `AccountToken`      | an account-owned API token: watch its expiry and last use, or manage it from a Secret  |
 
 All are namespaced, in the API group `cloudflare.m.crossplane.io/v1alpha1`.
 
@@ -149,8 +149,10 @@ Then start from the examples:
 - [`r2bucketlifecycle.yaml`](examples/r2bucketlifecycle.yaml) — abort stale uploads, then move and
   expire old logs.
 - [`r2manageddomain.yaml`](examples/r2manageddomain.yaml) — keep a bucket off its `r2.dev` domain.
-- [`accounttoken.yaml`](examples/accounttoken.yaml) — an account API token whose definition comes
-  from a Secret.
+- [`accounttoken-observe.yaml`](examples/accounttoken-observe.yaml) — see when an existing account
+  API token expires and when it was last used.
+- [`accounttoken.yaml`](examples/accounttoken.yaml) — manage an account API token whose definition
+  comes from a Secret.
 
 [Resources](docs/resources.md) explains each kind's fields, how an existing object is found and
 adopted, and how to only observe one.
@@ -186,10 +188,11 @@ setting or configuration. A `DNSRecord` costs the same: one to find the zone and
 record by its ID, or, without one, to look it up by name and type (one per 100 such records).
 Observing an R2 kind costs one request to find the token's account and one
 to read the bucket or its configuration; an `AccountToken` costs one to find the account and one per
-50 account tokens, plus a read of its Secret from Kubernetes. A `ZoneSetting` or `BotManagement`
-change costs three more requests (it reads the live state again right before writing it); creating a
-zone costs two (it finds the account first), and every other change one. The provider logs no token,
-token value, zone, account or token ID, request URL or body, and puts none in conditions or events.
+50 account tokens, plus a read of its definition Secret from Kubernetes if it names one. A
+`ZoneSetting` or `BotManagement` change costs three more requests (it reads the live state again right
+before writing it); creating a zone costs two (it finds the account first), and every other change
+one. The provider logs no token, token value, zone, account or token ID, request URL or body, and puts
+none in conditions or events.
 
 Only one provider pod works at a time, even during a rollout (`--leader-election`, on by default).
 A pod that runs without it, such as one from a version where it was off by default, does not take
