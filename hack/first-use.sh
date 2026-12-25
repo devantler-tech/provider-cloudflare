@@ -8,7 +8,8 @@
 # provider in its pod, because the provider accepts plain HTTP only there. No
 # account is needed and nothing leaves the cluster.
 #
-# Usage: make first-use, after make local-deploy.
+# Usage: make first-use, after make local-deploy. It works once per cluster: run
+# make controlplane.down and make local-deploy before the next time.
 
 set -euo pipefail
 
@@ -19,7 +20,7 @@ TOKEN=fake-cloudflare-api-token-0123456789abcd
 NAMESPACE=cloudflare-admin
 
 # Never touch another cluster than the disposable one.
-kubectl() { "${KUBECTL}" --context "kind-${KIND_CLUSTER_NAME}" "$@"; }
+kubectl() { command "${KUBECTL}" --context "kind-${KIND_CLUSTER_NAME}" "$@"; }
 
 work="$(mktemp -d)"
 show_state() {
@@ -62,7 +63,7 @@ if [[ "${replaced}" != true ]]; then
 fi
 
 echo "==> Configuring the provider with the examples"
-kubectl create namespace "${NAMESPACE}"
+kubectl create namespace "${NAMESPACE}" --dry-run=client -o yaml | kubectl apply -f -
 sed "s|REPLACE_WITH_CLOUDFLARE_API_TOKEN|${TOKEN}|" "${ROOT}/examples/providerconfig/secret.yaml" >"${work}/secret.yaml"
 grep -q "token: ${TOKEN}" "${work}/secret.yaml"
 kubectl apply -f "${work}/secret.yaml"
