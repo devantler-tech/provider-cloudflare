@@ -10,7 +10,7 @@ import (
 
 	"github.com/crossplane/crossplane-runtime/v2/pkg/logging"
 	"github.com/crossplane/crossplane-runtime/v2/pkg/reconciler/managed"
-	xpresource "github.com/crossplane/crossplane-runtime/v2/pkg/resource"
+	"github.com/crossplane/crossplane-runtime/v2/pkg/resource"
 	xpfake "github.com/crossplane/crossplane-runtime/v2/pkg/resource/fake"
 	xpv2 "github.com/crossplane/crossplane/apis/v2/core/v2"
 	"github.com/go-logr/logr"
@@ -29,7 +29,7 @@ import (
 
 type noUsage struct{}
 
-func (noUsage) Track(context.Context, xpresource.ModernManaged) error { return nil }
+func (noUsage) Track(context.Context, resource.ModernManaged) error { return nil }
 
 // TestReconcileObserveOnly runs the managed reconciler on an AccountToken that
 // only observes and names no definition Secret. It becomes ready and shows the
@@ -60,7 +60,7 @@ func TestReconcileObserveOnly(t *testing.T) {
 	scheme := controllertest.Scheme(t)
 	kube := fake.NewClientBuilder().WithScheme(scheme).WithObjects(cr, pc, credentials).WithStatusSubresource(cr).Build()
 	rec := managed.NewReconciler(&xpfake.Manager{Client: kube, Scheme: scheme, Logger: logr.Discard()},
-		xpresource.ManagedKind(v1alpha1.AccountTokenGroupVersionKind),
+		resource.ManagedKind(v1alpha1.AccountTokenGroupVersionKind),
 		managed.WithTypedExternalConnector[*v1alpha1.AccountToken](&reconciler.Connector[*v1alpha1.AccountToken]{
 			Kube: kube, Usage: noUsage{}, Settings: cloudflare.Settings{BaseURL: srv.BaseURL()},
 			External: func(c *cloudflare.Client) managed.TypedExternalClient[*v1alpha1.AccountToken] {

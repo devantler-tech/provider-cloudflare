@@ -39,18 +39,18 @@ const (
 	// finds them anywhere.
 	groupRead  = "aaaa1111aaaa1111aaaa1111aaaa1111"
 	groupWrite = "bbbb2222bbbb2222bbbb2222bbbb2222"
-	resource   = "com.cloudflare.edge.r2.bucket.private-resource-name"
+	bucketName = "com.cloudflare.edge.r2.bucket.private-resource-name"
 	allowedIP  = "203.0.113.77"
 	deniedIP   = "203.0.113.128/25"
 
 	// definition is the private definition the ExternalSecret writes.
-	definition = `{"policies":[{"effect":"allow","permission_groups":[{"id":"` + groupRead + `"},{"id":"` + groupWrite + `"}],"resources":{"` + resource + `":"*"}}],` +
+	definition = `{"policies":[{"effect":"allow","permission_groups":[{"id":"` + groupRead + `"},{"id":"` + groupWrite + `"}],"resources":{"` + bucketName + `":"*"}}],` +
 		`"condition":{"request_ip":{"in":["` + allowedIP + `"],"not_in":["` + deniedIP + `"]}},"expires_on":"2027-01-01T00:00:00Z"}`
 )
 
 // private are the values that must never reach the AccountToken, an error
 // or a diff.
-var private = []string{groupRead, groupWrite, resource, allowedIP, deniedIP}
+var private = []string{groupRead, groupWrite, bucketName, allowedIP, deniedIP}
 
 func newCR() *v1alpha1.AccountToken {
 	cr := &v1alpha1.AccountToken{
@@ -147,17 +147,24 @@ func TestObserve(t *testing.T) {
 			if !tc.exists {
 				return
 			}
-			got := cr.Status.AtProvider
-			if got.Status != "active" || got.IssuedOn == nil || got.ExpiresOn == nil || !got.ExpiresOn.Equal(ptr.To(metav1.NewTime(time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC)))) {
-				t.Errorf("status.atProvider = %+v, want the token's status and dates", got)
-			}
-			if cr.GetCondition(xpv2.TypeReady).Reason != xpv2.ReasonAvailable {
-				t.Errorf("Ready condition = %+v, want Available", cr.GetCondition(xpv2.TypeReady))
-			}
+			wantObserved(t, cr)
 			if leaks := controllertest.Leaks(t, cr, errors.New(obs.Diff), append(private, id, cloudflaretest.AccountID)...); len(leaks) != 0 {
 				t.Errorf("the AccountToken or the diff holds %v", leaks)
 			}
 		})
+	}
+}
+
+// wantObserved checks that cr is available and shows the dates of a token made
+// from the test definition.
+func wantObserved(t *testing.T, cr *v1alpha1.AccountToken) {
+	t.Helper()
+	got := cr.Status.AtProvider
+	if got.Status != "active" || got.IssuedOn == nil || got.ExpiresOn == nil || !got.ExpiresOn.Equal(ptr.To(metav1.NewTime(time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC)))) {
+		t.Errorf("status.atProvider = %+v, want the token's status and dates", got)
+	}
+	if cr.GetCondition(xpv2.TypeReady).Reason != xpv2.ReasonAvailable {
+		t.Errorf("Ready condition = %+v, want Available", cr.GetCondition(xpv2.TypeReady))
 	}
 }
 
@@ -191,12 +198,7 @@ func TestObserveWithoutDefinition(t *testing.T) {
 	if err != nil || !obs.ResourceExists || !obs.ResourceUpToDate || obs.Diff != "" {
 		t.Fatalf("Observe() = %+v, %v; want the token, up to date", obs, err)
 	}
-	if got := cr.Status.AtProvider; got.Status != "active" || got.IssuedOn == nil || got.ExpiresOn == nil {
-		t.Errorf("status.atProvider = %+v, want the token's status and dates", got)
-	}
-	if cr.GetCondition(xpv2.TypeReady).Reason != xpv2.ReasonAvailable {
-		t.Errorf("Ready condition = %+v, want Available", cr.GetCondition(xpv2.TypeReady))
-	}
+	wantObserved(t, cr)
 	if leaks := controllertest.Leaks(t, cr, nil, append(private, id, cloudflaretest.AccountID)...); len(leaks) != 0 {
 		t.Errorf("the AccountToken holds %v", leaks)
 	}
@@ -252,9 +254,9 @@ func TestDefinitionErrors(t *testing.T) {
 		"BadDate":          {value: with("2027-01-01T00:00:00Z", allowedIP), want: "RFC 3339"},
 		"NoPolicies":       {value: `{"policies":[],"condition":{"request_ip":{"in":["` + allowedIP + `"]}}}`, want: "no policies"},
 		"BadEffect":        {value: with(`"effect":"allow"`, `"effect":"`+groupRead+`"`), want: "policy 1 has an effect other than allow or deny"},
-		"NoGroups":         {value: `{"policies":[{"effect":"allow","permission_groups":[],"resources":{"` + resource + `":"*"}}]}`, want: "policy 1 has no permission groups"},
+		"NoGroups":         {value: `{"policies":[{"effect":"allow","permission_groups":[],"resources":{"` + bucketName + `":"*"}}]}`, want: "policy 1 has no permission groups"},
 		"GroupWithoutID":   {value: with(`{"id":"`+groupRead+`"}`, `{"name":"`+groupRead+`"}`), want: "permission group without an id"},
-		"ResourcesNotJSON": {value: `{"policies":[{"effect":"allow","permission_groups":[{"id":"` + groupRead + `"}],"resources":["` + resource + `"]}]}`, want: "resources that are not a JSON object"},
+		"ResourcesNotJSON": {value: `{"policies":[{"effect":"allow","permission_groups":[{"id":"` + groupRead + `"}],"resources":["` + bucketName + `"]}]}`, want: "resources that are not a JSON object"},
 		"BadAddress":       {value: with(allowedIP, allowedIP+"/33"), want: "not an IP address or range"},
 	}
 	for name, tc := range cases {
@@ -420,7 +422,7 @@ func TestSecretsNeverLeak(t *testing.T) {
 	if _, err := e.Observe(ctx, cr); err != nil {
 		t.Fatal(err)
 	}
-	quote := "refused " + allowedIP + " and " + groupRead + " in " + resource
+	quote := "refused " + allowedIP + " and " + groupRead + " in " + bucketName
 	srv.Fail(http.MethodPost, tokensPath, http.StatusBadRequest, 1001, quote)
 	_, err := e.Create(ctx, cr)
 	if err == nil {
@@ -483,7 +485,7 @@ func TestSameDefinitionIgnoresWhatCloudflareAdds(t *testing.T) {
 	var got cloudflare.TokenDefinition
 	reported := `{"policies":[{"id":"f267e341f3dd4697bd3b9f71dd96247f","effect":"allow","permission_groups":[
 		{"id":"` + groupWrite + `","name":"Workers R2 Storage Write","meta":{"key":"k","value":"v"}},
-		{"id":"` + groupRead + `","name":"Workers R2 Storage Read"}],"resources":{"` + resource + `":"*"}}],
+		{"id":"` + groupRead + `","name":"Workers R2 Storage Read"}],"resources":{"` + bucketName + `":"*"}}],
 		"condition":{"request_ip":{"in":["` + allowedIP + `/32"],"not_in":["203.0.113.200/25"]}},"expires_on":"2027-01-01T00:00:00.000Z"}`
 	if err := json.Unmarshal([]byte(reported), &got); err != nil {
 		t.Fatal(err)
