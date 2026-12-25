@@ -32,8 +32,8 @@ type noUsage struct{}
 func (noUsage) Track(context.Context, resource.ModernManaged) error { return nil }
 
 // TestReconcileObserveOnly runs the managed reconciler on an AccountToken that
-// only observes and names no definition Secret. It becomes ready and shows the
-// token's dates. When Cloudflare no longer lists the token, as after it
+// only observes and names no definition Secret. The first reconcile makes it ready
+// and shows the token's dates: the next one comes only after the poll interval. When Cloudflare no longer lists the token, as after it
 // expires, Synced turns False while Ready and the last dates stay, as
 // docs/resources.md says. Nothing is ever written to Cloudflare.
 func TestReconcileObserveOnly(t *testing.T) {
@@ -69,15 +69,14 @@ func TestReconcileObserveOnly(t *testing.T) {
 			Deletes: true,
 		}),
 		managed.WithInitializers(),
+		managed.WithFinalizer(reconciler.NewFinalizer(kube)),
 		managed.WithManagementPolicies(),
 		managed.WithLogger(logging.NewNopLogger()),
 	)
 	observe := func(wantSynced corev1.ConditionStatus) {
 		t.Helper()
-		for range 3 {
-			if _, err := rec.Reconcile(ctx, reconcile.Request{NamespacedName: client.ObjectKeyFromObject(cr)}); err != nil {
-				t.Fatalf("Reconcile() error = %v", err)
-			}
+		if _, err := rec.Reconcile(ctx, reconcile.Request{NamespacedName: client.ObjectKeyFromObject(cr)}); err != nil {
+			t.Fatalf("Reconcile() error = %v", err)
 		}
 		got := &v1alpha1.AccountToken{}
 		if err := kube.Get(ctx, client.ObjectKeyFromObject(cr), got); err != nil {
