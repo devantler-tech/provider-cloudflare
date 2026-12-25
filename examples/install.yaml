@@ -8,4 +8,4 @@ kind: Provider
 metadata:
   name: provider-cloudflare
 spec:
-  package: ghcr.io/devantler-tech/provider-cloudflare:v1.4.2
+  package: ghcr.io/devantler-tech/provider-cloudflare:v1.5.0
