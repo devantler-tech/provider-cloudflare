@@ -136,8 +136,9 @@ Rules are compared in any order, and Cloudflare's rules that the spec does not l
 
 An account API token, found by its `name`. To only watch one, set
 `spec.managementPolicies: [Observe]` and leave `definitionSecretRef` out: `status.atProvider` then
-shows when the token expires and when it was last used. Once it has expired, the resource reports an
-error that it does not exist, because Cloudflare no longer lists it. See
+shows when the token expires and when it was last used. To be warned in time, alert on
+`status.atProvider.expiresOn`. Cloudflare no longer lists an expired token: `Synced` then turns
+`False`, while `Ready` stays `True` and the status keeps its last values. See
 [`accounttoken-observe.yaml`](../examples/accounttoken-observe.yaml).
 
 To create or update a token, the provider needs its definition: the policies, with their permission
