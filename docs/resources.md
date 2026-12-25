@@ -157,7 +157,7 @@ without one. An adopted token's value is never known: to get a new value, delete
 Cloudflare and let the provider create it again. `Update` changes the definition only, never the
 token's name or its active or disabled status. `status.atProvider` shows the token's `status` and
 its dates. Cloudflare's token list leaves out expired tokens, so the provider cannot see one: it
-creates a new token of the same name if Create is allowed, and otherwise reports that none exists.
+creates a new token of the same name if `Create` is allowed.
 
 ## External names
 

@@ -169,8 +169,13 @@ func TestObserveWithoutDefinition(t *testing.T) {
 	cr := newCR()
 	cr.Spec.ForProvider.DefinitionSecretRef = nil
 
-	if obs, err := e.Observe(ctx, cr); err != nil || obs.ResourceExists {
-		t.Fatalf("Observe() of a missing token = %+v, %v; want that it does not exist", obs, err)
+	if _, err := e.Observe(ctx, cr); err == nil || !strings.Contains(err.Error(), "does not exist") {
+		t.Fatalf("Observe() of a missing token: err = %v, want that it does not exist", err)
+	}
+	deleted := cr.DeepCopy()
+	deleted.SetDeletionTimestamp(ptr.To(metav1.Now()))
+	if obs, err := e.Observe(ctx, deleted); err != nil || obs.ResourceExists {
+		t.Fatalf("Observe() of a missing token during deletion = %+v, %v; want that it does not exist", obs, err)
 	}
 	if _, err := e.Create(ctx, cr); err == nil || !strings.Contains(err.Error(), "definitionSecretRef") {
 		t.Errorf("Create() without a definition: err = %v, want one that names definitionSecretRef", err)

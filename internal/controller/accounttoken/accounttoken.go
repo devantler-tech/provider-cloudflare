@@ -81,7 +81,9 @@ type external struct {
 // one in the Secret. A token of that name is adopted, so the provider never
 // creates a second one. While the AccountToken is being deleted the Secret
 // is not read: deletion must not wait on it. Without a definition there is
-// nothing to compare, so the token is up to date.
+// nothing to compare, so the token is up to date. Nor can one be created, so a
+// missing token is an error: the managed reconciler only reports that itself
+// under exactly [Observe].
 func (e *external) Observe(ctx context.Context, cr *v1alpha1.AccountToken) (managed.ExternalObservation, error) {
 	p := cr.Spec.ForProvider
 	if err := reconciler.CheckExternalName(cr, p.Name, errExternalName); err != nil {
@@ -93,6 +95,9 @@ func (e *external) Observe(ctx context.Context, cr *v1alpha1.AccountToken) (mana
 	}
 	e.token = t
 	if t == nil {
+		if p.DefinitionSecretRef == nil && !meta.WasDeleted(cr) {
+			return managed.ExternalObservation{}, errors.New(errGone)
+		}
 		return managed.ExternalObservation{}, nil
 	}
 	cr.Status.AtProvider = observation(t)
