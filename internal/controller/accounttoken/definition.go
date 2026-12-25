@@ -26,6 +26,7 @@ import (
 // The errors about the definition name the Secret and key, never anything
 // of the value: it is private.
 const (
+	errNoDefinition  = "spec.forProvider.definitionSecretRef is not set, and creating or updating the account API token needs it"
 	errSecretMissing = "cannot read the token definition: there is no Secret %q in namespace %q"
 	errSecretGet     = "cannot read the token definition from Secret %q in namespace %q"
 	errKeyMissing    = "cannot read the token definition: Secret %q in namespace %q has no key %q"
@@ -35,6 +36,9 @@ const (
 // readDefinition reads and checks the token definition the spec names.
 func readDefinition(ctx context.Context, kube client.Reader, cr *v1alpha1.AccountToken) (*cloudflare.TokenDefinition, error) {
 	ref, ns := cr.Spec.ForProvider.DefinitionSecretRef, cr.GetNamespace()
+	if ref == nil {
+		return nil, errors.New(errNoDefinition)
+	}
 	s := &corev1.Secret{}
 	if err := kube.Get(ctx, types.NamespacedName{Namespace: ns, Name: ref.Name}, s); err != nil {
 		if kerrors.IsNotFound(err) {

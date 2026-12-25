@@ -138,6 +138,8 @@ base URL's scheme and host; the HTTP client refuses redirects; SDK retries are o
   manage (`ai_bots_migration_opt_out`, `bot_preference_sync_enabled`, …) keep their values. Both
   re-read the live state right before writing. An `AccountToken` compares only what its definition
   sets, lists in any order, and keeps the live name, status and unset condition and dates on update.
+  Without a `definitionSecretRef`, which only policies without `Create` and `Update` allow, it compares
+  nothing (`TestObserveWithoutDefinition`).
   A `DNSRecord` sends in its `PATCH` only the drifted fields its spec sets, and `flattenCname` inside
   the live `settings` object, so the record's other settings keep their values. `Update` uses the
   spec as it was before `Observe` late-initialized it (`Zone.type`, `R2Bucket.storageClass`,

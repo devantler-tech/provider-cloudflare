@@ -31,8 +31,11 @@ type AccountTokenParameters struct {
 	// Cloudflare's API takes it: a JSON object with policies, and
 	// optionally condition, not_before and expires_on. The definition is
 	// private; the provider never copies it into the managed resource, an
-	// event or a log.
-	DefinitionSecretRef TokenDefinitionSecretRef `json:"definitionSecretRef"`
+	// event or a log. It is required unless spec.managementPolicies leaves
+	// out Create, Update and *. Without it, the provider only shows the
+	// token's status and dates.
+	// +optional
+	DefinitionSecretRef *TokenDefinitionSecretRef `json:"definitionSecretRef,omitempty"`
 }
 
 // A TokenDefinitionSecretRef names the key of a Secret in the managed
@@ -73,6 +76,7 @@ type AccountTokenObservation struct {
 }
 
 // An AccountTokenSpec defines the desired state of an AccountToken.
+// +kubebuilder:validation:XValidation:rule="has(self.forProvider.definitionSecretRef) || !('*' in self.managementPolicies || 'Create' in self.managementPolicies || 'Update' in self.managementPolicies)",message="spec.forProvider.definitionSecretRef is required unless spec.managementPolicies leaves out Create, Update and *"
 type AccountTokenSpec struct {
 	xpv2.ManagedResourceSpec `json:",inline"`
 	ForProvider              AccountTokenParameters `json:"forProvider"`
