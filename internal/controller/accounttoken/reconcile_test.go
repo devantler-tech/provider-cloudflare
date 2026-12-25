@@ -33,9 +33,10 @@ func (noUsage) Track(context.Context, resource.ModernManaged) error { return nil
 
 // TestReconcileObserveOnly runs the managed reconciler on an AccountToken that
 // only observes and names no definition Secret. The first reconcile makes it ready
-// and shows the token's dates: the next one comes only after the poll interval. When Cloudflare no longer lists the token, as after it
-// expires, Synced turns False while Ready and the last dates stay, as
-// docs/resources.md says. Nothing is ever written to Cloudflare.
+// and shows the token's dates: the next one comes only after the poll interval.
+// When Cloudflare no longer lists the token, as after it expires, Synced turns
+// False while Ready and the last dates stay, as docs/resources.md says. Nothing is
+// ever written to Cloudflare.
 func TestReconcileObserveOnly(t *testing.T) {
 	ctx := context.Background()
 	srv := cloudflaretest.New(t)

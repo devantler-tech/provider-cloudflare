@@ -235,7 +235,7 @@ func NewFinalizer(kube client.Client) resource.Finalizer {
 
 // finalizer adds the finalizer to a copy of the managed resource. The API
 // server's answer to an update holds the stored status, which would replace the
-// one that Observe just set and that is not stored yet. An adopted resource would
+// one that Observe just set and that is not stored yet. An existing resource could
 // then show no Ready condition until the next poll.
 type finalizer struct{ resource.Finalizer }
 
