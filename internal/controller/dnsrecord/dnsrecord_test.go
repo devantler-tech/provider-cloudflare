@@ -404,6 +404,30 @@ func TestObserveDeleted(t *testing.T) {
 	})
 }
 
+// TestObserveProxyNotFound proves that a proxy's 404 neither creates a second
+// record for one whose content drifted, nor releases one being deleted.
+func TestObserveProxyNotFound(t *testing.T) {
+	for name, deleted := range map[string]bool{"Live": false, "Deleting": true} {
+		t.Run(name, func(t *testing.T) {
+			srv, c := controllertest.Client(t)
+			z := srv.AddZone(zoneName)
+			r := srv.AddRecord(z, apex())
+			cr := newCR(v1alpha1.DNSRecordParameters{Content: "192.0.2.99"})
+			meta.SetExternalName(cr, r.ID)
+			if deleted {
+				cr.SetDeletionTimestamp(ptr.To(metav1.Now()))
+			}
+			srv.FailFromProxy(http.MethodGet, cloudflaretest.Prefix+"/zones/"+z.ID+"/dns_records/"+r.ID, http.StatusNotFound, "404 page not found")
+			if obs, err := NewExternal(c).Observe(context.Background(), cr); err == nil {
+				t.Errorf("Observe() = %+v, want an error", obs)
+			}
+			if len(srv.Writes()) != 0 {
+				t.Errorf("Observe() wrote %+v", srv.Writes())
+			}
+		})
+	}
+}
+
 func TestCreate(t *testing.T) {
 	cases := []struct {
 		name     string
