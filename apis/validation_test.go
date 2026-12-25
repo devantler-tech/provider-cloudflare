@@ -395,7 +395,28 @@ func TestValidation(t *testing.T) {
 		},
 		"AccountTokenWithoutDefinition": {
 			manifest: `{kind: AccountToken, spec: {forProvider: {name: velero}}}`,
-			wantErr:  "spec.forProvider.definitionSecretRef: Required value",
+			wantErr:  "spec.forProvider.definitionSecretRef is required unless",
+		},
+		"AccountTokenOnlyObserved": {
+			manifest: `{kind: AccountToken, spec: {managementPolicies: [Observe], forProvider: {name: velero}}}`,
+		},
+		"AccountTokenObservedAndDeleted": {
+			manifest: `{kind: AccountToken, spec: {managementPolicies: [Observe, Delete], forProvider: {name: velero}}}`,
+		},
+		"AccountTokenPaused": {
+			manifest: `{kind: AccountToken, spec: {managementPolicies: [], forProvider: {name: velero}}}`,
+		},
+		"AccountTokenAllWithoutDefinition": {
+			manifest: `{kind: AccountToken, spec: {managementPolicies: ["*"], forProvider: {name: velero}}}`,
+			wantErr:  "spec.forProvider.definitionSecretRef is required unless",
+		},
+		"AccountTokenCreateWithoutDefinition": {
+			manifest: `{kind: AccountToken, spec: {managementPolicies: [Observe, Create], forProvider: {name: velero}}}`,
+			wantErr:  "spec.forProvider.definitionSecretRef is required unless",
+		},
+		"AccountTokenUpdateWithoutDefinition": {
+			manifest: `{kind: AccountToken, spec: {managementPolicies: [Observe, Update], forProvider: {name: velero}}}`,
+			wantErr:  "spec.forProvider.definitionSecretRef is required unless",
 		},
 		"AccountTokenDefinitionInline": {
 			manifest: `{kind: AccountToken, spec: {forProvider: {name: velero, definitionSecretRef: {name: d, key: k}, policies: []}}}`,
@@ -629,6 +650,11 @@ func TestTransitionRules(t *testing.T) {
 		"AccountTokenDefinitionChanged": {
 			old: `{kind: AccountToken, spec: {forProvider: {name: velero, definitionSecretRef: {name: a, key: k}}}}`,
 			new: `{kind: AccountToken, spec: {forProvider: {name: velero, definitionSecretRef: {name: b, key: k}}}}`,
+		},
+		"AccountTokenDefinitionRemoved": {
+			old:     `{kind: AccountToken, spec: {forProvider: {name: velero, definitionSecretRef: {name: a, key: k}}}}`,
+			new:     `{kind: AccountToken, spec: {forProvider: {name: velero}}}`,
+			wantErr: "spec.forProvider.definitionSecretRef is required unless",
 		},
 		"AccountTokenNameChanged": {
 			old:     `{kind: AccountToken, spec: {forProvider: {name: velero, definitionSecretRef: {name: a, key: k}}}}`,

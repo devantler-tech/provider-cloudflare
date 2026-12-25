@@ -57,7 +57,7 @@ func newCR() *v1alpha1.AccountToken {
 		ObjectMeta: metav1.ObjectMeta{Namespace: namespace, Name: "velero-backups"},
 		Spec: v1alpha1.AccountTokenSpec{ForProvider: v1alpha1.AccountTokenParameters{
 			Name:                tokenName,
-			DefinitionSecretRef: v1alpha1.TokenDefinitionSecretRef{Name: secretName, Key: secretKey},
+			DefinitionSecretRef: &v1alpha1.TokenDefinitionSecretRef{Name: secretName, Key: secretKey},
 		}},
 	}
 	cr.SetWriteConnectionSecretToReference(&xpv2.LocalSecretReference{Name: "velero-backups-token"})
@@ -158,6 +158,43 @@ func TestObserve(t *testing.T) {
 				t.Errorf("the AccountToken or the diff holds %v", leaks)
 			}
 		})
+	}
+}
+
+// TestObserveWithoutDefinition proves that a token can be observed by its name
+// alone, and that nothing is ever created or updated without a definition.
+func TestObserveWithoutDefinition(t *testing.T) {
+	srv, e := connect(t)
+	ctx := context.Background()
+	cr := newCR()
+	cr.Spec.ForProvider.DefinitionSecretRef = nil
+
+	if obs, err := e.Observe(ctx, cr); err != nil || obs.ResourceExists {
+		t.Fatalf("Observe() of a missing token = %+v, %v; want that it does not exist", obs, err)
+	}
+	if _, err := e.Create(ctx, cr); err == nil || !strings.Contains(err.Error(), "definitionSecretRef") {
+		t.Errorf("Create() without a definition: err = %v, want one that names definitionSecretRef", err)
+	}
+
+	id := srv.AddToken(tokenName, definition).ID
+	obs, err := e.Observe(ctx, cr)
+	if err != nil || !obs.ResourceExists || !obs.ResourceUpToDate || obs.Diff != "" {
+		t.Fatalf("Observe() = %+v, %v; want the token, up to date", obs, err)
+	}
+	if got := cr.Status.AtProvider; got.Status != "active" || got.IssuedOn == nil || got.ExpiresOn == nil {
+		t.Errorf("status.atProvider = %+v, want the token's status and dates", got)
+	}
+	if cr.GetCondition(xpv2.TypeReady).Reason != xpv2.ReasonAvailable {
+		t.Errorf("Ready condition = %+v, want Available", cr.GetCondition(xpv2.TypeReady))
+	}
+	if leaks := controllertest.Leaks(t, cr, nil, append(private, id, cloudflaretest.AccountID)...); len(leaks) != 0 {
+		t.Errorf("the AccountToken holds %v", leaks)
+	}
+	if _, err := e.Update(ctx, cr); err == nil {
+		t.Error("Update() without a definition succeeded")
+	}
+	if w := srv.Writes(); len(w) != 0 {
+		t.Errorf("sent %+v, want no writes", w)
 	}
 }
 

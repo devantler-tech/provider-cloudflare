@@ -80,7 +80,8 @@ type external struct {
 // Observe finds the token by its name and compares its definition with the
 // one in the Secret. A token of that name is adopted, so the provider never
 // creates a second one. While the AccountToken is being deleted the Secret
-// is not read: deletion must not wait on it.
+// is not read: deletion must not wait on it. Without a definition there is
+// nothing to compare, so the token is up to date.
 func (e *external) Observe(ctx context.Context, cr *v1alpha1.AccountToken) (managed.ExternalObservation, error) {
 	p := cr.Spec.ForProvider
 	if err := reconciler.CheckExternalName(cr, p.Name, errExternalName); err != nil {
@@ -97,6 +98,10 @@ func (e *external) Observe(ctx context.Context, cr *v1alpha1.AccountToken) (mana
 	cr.Status.AtProvider = observation(t)
 	if meta.WasDeleted(cr) {
 		return managed.ExternalObservation{ResourceExists: true}, nil
+	}
+	if p.DefinitionSecretRef == nil {
+		cr.SetConditions(xpv2.Available())
+		return managed.ExternalObservation{ResourceExists: true, ResourceUpToDate: true}, nil
 	}
 	def, err := readDefinition(ctx, e.kube, cr)
 	if err != nil {

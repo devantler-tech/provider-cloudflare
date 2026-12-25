@@ -134,9 +134,15 @@ Rules are compared in any order, and Cloudflare's rules that the spec does not l
 
 ## AccountToken
 
-An account API token, found by its `name`. Its definition — the policies, with their permission group
-IDs and resources, the IP conditions and the dates — is private, so it is never in the managed
-resource, its status, its events or its errors: the provider reads it from the key
+An account API token, found by its `name`. To only watch one, set
+`spec.managementPolicies: [Observe]` and leave `definitionSecretRef` out: `status.atProvider` then
+shows when the token expires and when it was last used. Once it has expired, the resource reports an
+error that it does not exist, because Cloudflare no longer lists it. See
+[`accounttoken-observe.yaml`](../examples/accounttoken-observe.yaml).
+
+To create or update a token, the provider needs its definition: the policies, with their permission
+group IDs and resources, the IP conditions and the dates. The definition is private, so it is never
+in the managed resource, its status, its events or its errors: the provider reads it from the key
 `definitionSecretRef.key` of the Secret `definitionSecretRef.name` in the resource's namespace, which
 should come from a secret store, for example through an ExternalSecret. The value is the JSON that
 the Cloudflare API takes; see [`accounttoken.yaml`](../examples/accounttoken.yaml). `condition`,

@@ -26,7 +26,7 @@ adopted, never created a second time.
 | `R2BucketLock`      | the lock rules of an R2 bucket                                                         |
 | `R2BucketLifecycle` | the lifecycle rules of an R2 bucket                                                    |
 | `R2ManagedDomain`   | whether an R2 bucket is public at its managed `r2.dev` domain                          |
-| `AccountToken`      | an account-owned API token, whose private definition comes from a Secret               |
+| `AccountToken`      | an account-owned API token: watch its expiry and last use, or manage it from a Secret  |
 
 All are namespaced, in the API group `cloudflare.m.crossplane.io/v1alpha1`.
 
@@ -149,8 +149,10 @@ Then start from the examples:
 - [`r2bucketlifecycle.yaml`](examples/r2bucketlifecycle.yaml) — abort stale uploads, then move and
   expire old logs.
 - [`r2manageddomain.yaml`](examples/r2manageddomain.yaml) — keep a bucket off its `r2.dev` domain.
-- [`accounttoken.yaml`](examples/accounttoken.yaml) — an account API token whose definition comes
-  from a Secret.
+- [`accounttoken-observe.yaml`](examples/accounttoken-observe.yaml) — see when an existing account
+  API token expires and when it was last used.
+- [`accounttoken.yaml`](examples/accounttoken.yaml) — manage an account API token whose definition
+  comes from a Secret.
 
 [Resources](docs/resources.md) explains each kind's fields, how an existing object is found and
 adopted, and how to only observe one.

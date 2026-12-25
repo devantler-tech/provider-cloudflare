@@ -1,0 +1,15 @@
+---
+# Shows an existing account-owned API token, found by its name: its status,
+# when it expires and when it was last used. It changes nothing in Cloudflare
+# and needs no Secret, only the permission Account API Tokens > Read.
+#
+#   kubectl get accounttokens -n cloudflare-admin
+apiVersion: cloudflare.m.crossplane.io/v1alpha1
+kind: AccountToken
+metadata:
+  name: ci-deploy
+  namespace: cloudflare-admin
+spec:
+  managementPolicies: ["Observe"]
+  forProvider:
+    name: ci-deploy
