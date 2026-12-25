@@ -448,6 +448,11 @@ func TestCreate(t *testing.T) {
 			spec:     v1alpha1.DNSRecordParameters{Type: "MX", Content: mailHost, TTL: ptr.To[int64](3600), Priority: ptr.To[int64](10)},
 			wantBody: `{"content":"mail.example.com","name":"example.com","priority":10,"ttl":3600,"type":"MX"}`,
 		},
+		{
+			name:     "NS",
+			spec:     v1alpha1.DNSRecordParameters{Type: "NS", Content: "ns1.example.net", TTL: ptr.To[int64](3600)},
+			wantBody: `{"content":"ns1.example.net","name":"example.com","ttl":3600,"type":"NS"}`,
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
