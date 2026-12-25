@@ -96,7 +96,7 @@ func (e *external) Observe(ctx context.Context, cr *v1alpha1.AccountToken) (mana
 	}
 	e.token = t
 	if t == nil {
-		if p.DefinitionSecretRef == nil && !meta.WasDeleted(cr) && !observeOnly(cr) {
+		if reportsMissing(cr) {
 			return managed.ExternalObservation{}, errors.New(errGone)
 		}
 		return managed.ExternalObservation{}, nil
@@ -124,11 +124,14 @@ func (e *external) Observe(ctx context.Context, cr *v1alpha1.AccountToken) (mana
 	return managed.ExternalObservation{ResourceExists: true, ResourceUpToDate: upToDate, Diff: diff}, nil
 }
 
-// observeOnly returns whether the management policies allow only Observe.
-func observeOnly(cr *v1alpha1.AccountToken) bool {
-	return !slices.ContainsFunc(cr.GetManagementPolicies(), func(a xpv2.ManagementAction) bool {
-		return a != xpv2.ManagementActionObserve
-	})
+// reportsMissing returns whether Observe itself must report a missing token:
+// without a definition, outside deletion, and when the management policies allow
+// more than Observe.
+func reportsMissing(cr *v1alpha1.AccountToken) bool {
+	return cr.Spec.ForProvider.DefinitionSecretRef == nil && !meta.WasDeleted(cr) &&
+		slices.ContainsFunc(cr.GetManagementPolicies(), func(a xpv2.ManagementAction) bool {
+			return a != xpv2.ManagementActionObserve
+		})
 }
 
 // Create creates the token and publishes its value, which Cloudflare shows
