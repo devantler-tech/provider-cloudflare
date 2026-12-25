@@ -208,6 +208,30 @@ func TestManagedDomain(t *testing.T) {
 	}
 }
 
+// TestBucketDecidesWhetherItIsMissing proves that after a 404 with an unknown
+// code the bucket itself decides whether it is missing. Otherwise a lock, a
+// lifecycle or a managed domain of a missing bucket could never be deleted.
+func TestBucketDecidesWhetherItIsMissing(t *testing.T) {
+	for sub, get := range map[string]func(*Client) error{
+		"/lock":            func(c *Client) error { _, err := c.GetBucketLock(context.Background(), bucket, "eu"); return err },
+		"/lifecycle":       func(c *Client) error { _, err := c.GetBucketLifecycle(context.Background(), bucket, "eu"); return err },
+		"/domains/managed": func(c *Client) error { _, err := c.GetManagedDomain(context.Background(), bucket, "eu"); return err },
+	} {
+		for name, exists := range map[string]bool{"Exists": true, "Missing": false} {
+			t.Run(name+sub, func(t *testing.T) {
+				srv, c := newClient(t)
+				if exists {
+					srv.AddBucket(bucket, "eu")
+				}
+				srv.Fail(http.MethodGet, bucketsPath+"/"+bucket+sub, http.StatusNotFound, 12345, "Not found.")
+				if err := get(c); err == nil || IsNotFound(err) == exists {
+					t.Errorf("error = %v, want missing %t", err, !exists)
+				}
+			})
+		}
+	}
+}
+
 func TestR2ErrorsAreSanitized(t *testing.T) {
 	srv, c := newClient(t)
 	b := srv.AddBucket(bucket, JurisdictionDefault)

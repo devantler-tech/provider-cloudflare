@@ -115,6 +115,19 @@ func (c *Client) r2Request(ctx context.Context, method, bucket, sub, jurisdictio
 	return c.wrap(c.api.Execute(ctx, method, path, body, &res, opts...), account)
 }
 
+// getOfBucket reads sub under the bucket. Cloudflare does not document which
+// code it answers there for a missing bucket, so after any other 404 the
+// bucket itself decides whether it is missing.
+func (c *Client) getOfBucket(ctx context.Context, bucket, sub, jurisdiction string, result any) error {
+	err := c.r2Request(ctx, http.MethodGet, bucket, sub, jurisdiction, nil, result)
+	if statusOf(err) == http.StatusNotFound && !IsNotFound(err) {
+		if _, gone := c.GetBucket(ctx, bucket, jurisdiction); IsNotFound(gone) {
+			return gone
+		}
+	}
+	return err
+}
+
 // GetBucket returns the bucket. A bucket that does not exist is an error
 // for which IsNotFound holds.
 func (c *Client) GetBucket(ctx context.Context, name, jurisdiction string) (*Bucket, error) {
@@ -168,7 +181,7 @@ func (c *Client) GetBucketLock(ctx context.Context, bucket, jurisdiction string)
 	var res struct {
 		Rules []LockRule `json:"rules"`
 	}
-	if err := c.r2Request(ctx, http.MethodGet, bucket, "/lock", jurisdiction, nil, &res); err != nil {
+	if err := c.getOfBucket(ctx, bucket, "/lock", jurisdiction, &res); err != nil {
 		return nil, err
 	}
 	return res.Rules, nil
@@ -188,7 +201,7 @@ func (c *Client) GetBucketLifecycle(ctx context.Context, bucket, jurisdiction st
 	var res struct {
 		Rules []LifecycleRule `json:"rules"`
 	}
-	if err := c.r2Request(ctx, http.MethodGet, bucket, "/lifecycle", jurisdiction, nil, &res); err != nil {
+	if err := c.getOfBucket(ctx, bucket, "/lifecycle", jurisdiction, &res); err != nil {
 		return nil, err
 	}
 	return res.Rules, nil
@@ -214,7 +227,7 @@ type managedDomain struct {
 // r2.dev domain.
 func (c *Client) GetManagedDomain(ctx context.Context, bucket, jurisdiction string) (bool, error) {
 	var res managedDomain
-	err := c.r2Request(ctx, http.MethodGet, bucket, "/domains/managed", jurisdiction, nil, &res)
+	err := c.getOfBucket(ctx, bucket, "/domains/managed", jurisdiction, &res)
 	return res.Enabled, err
 }
 
