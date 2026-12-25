@@ -67,6 +67,7 @@ func TestReconcileAdoptsWithoutChanging(t *testing.T) {
 					External: NewExternal, Deletes: true,
 				}),
 				managed.WithInitializers(),
+				managed.WithFinalizer(reconciler.NewFinalizer(kube)),
 				managed.WithDeterministicExternalName(true),
 				managed.WithManagementPolicies(),
 				managed.WithLogger(logging.NewNopLogger()),
