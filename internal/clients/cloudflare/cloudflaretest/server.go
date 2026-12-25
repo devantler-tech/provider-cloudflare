@@ -135,17 +135,29 @@ type Server struct {
 // nameServers are the name servers the fake assigns to a zone.
 var nameServers = []string{"ada.ns.cloudflare.com", "bob.ns.cloudflare.com"}
 
-// New starts a fake without zones, buckets or tokens, whose token sees one
-// account. It stops when the test ends.
-func New(t *testing.T) *Server {
-	t.Helper()
-	s := &Server{
+// NewServer returns a fake without zones, buckets or tokens, whose token sees
+// one account. It does not listen: serve its Handler.
+func NewServer() *Server {
+	return &Server{
 		PageSize: 50, Zones: map[string]*Zone{}, Accounts: 1,
 		Buckets: map[BucketKey]*Bucket{}, Tokens: map[string]*AccountToken{},
 	}
+}
+
+// New starts a fake like NewServer. It stops when the test ends.
+func New(t *testing.T) *Server {
+	t.Helper()
+	s := NewServer()
+	s.Server = httptest.NewServer(s.Handler())
+	t.Cleanup(s.Close)
+	return s
+}
+
+// Handler serves the fake API.
+func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	s.routes(mux)
-	s.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		s.Lock()
 		defer s.Unlock()
 		var body []byte
@@ -175,9 +187,7 @@ func New(t *testing.T) *Server {
 			return
 		}
 		mux.ServeHTTP(w, r)
-	}))
-	t.Cleanup(s.Close)
-	return s
+	})
 }
 
 // BaseURL is the base URL of the fake API.
