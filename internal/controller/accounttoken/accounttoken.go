@@ -8,6 +8,7 @@ package accounttoken
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	"github.com/crossplane/crossplane-runtime/v2/pkg/controller"
@@ -82,8 +83,8 @@ type external struct {
 // creates a second one. While the AccountToken is being deleted the Secret
 // is not read: deletion must not wait on it. Without a definition there is
 // nothing to compare, so the token is up to date. Nor can one be created, so a
-// missing token is an error: the managed reconciler only reports that itself
-// under exactly [Observe].
+// missing token is an error, except under only Observe: the managed reconciler
+// reports that itself, and polls less often than after an error.
 func (e *external) Observe(ctx context.Context, cr *v1alpha1.AccountToken) (managed.ExternalObservation, error) {
 	p := cr.Spec.ForProvider
 	if err := reconciler.CheckExternalName(cr, p.Name, errExternalName); err != nil {
@@ -95,7 +96,7 @@ func (e *external) Observe(ctx context.Context, cr *v1alpha1.AccountToken) (mana
 	}
 	e.token = t
 	if t == nil {
-		if p.DefinitionSecretRef == nil && !meta.WasDeleted(cr) {
+		if p.DefinitionSecretRef == nil && !meta.WasDeleted(cr) && !observeOnly(cr) {
 			return managed.ExternalObservation{}, errors.New(errGone)
 		}
 		return managed.ExternalObservation{}, nil
@@ -121,6 +122,13 @@ func (e *external) Observe(ctx context.Context, cr *v1alpha1.AccountToken) (mana
 		diff = "definition"
 	}
 	return managed.ExternalObservation{ResourceExists: true, ResourceUpToDate: upToDate, Diff: diff}, nil
+}
+
+// observeOnly returns whether the management policies allow only Observe.
+func observeOnly(cr *v1alpha1.AccountToken) bool {
+	return !slices.ContainsFunc(cr.GetManagementPolicies(), func(a xpv2.ManagementAction) bool {
+		return a != xpv2.ManagementActionObserve
+	})
 }
 
 // Create creates the token and publishes its value, which Cloudflare shows

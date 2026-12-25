@@ -169,8 +169,13 @@ func TestObserveWithoutDefinition(t *testing.T) {
 	cr := newCR()
 	cr.Spec.ForProvider.DefinitionSecretRef = nil
 
+	cr.SetManagementPolicies(xpv2.ManagementPolicies{xpv2.ManagementActionObserve})
+	if obs, err := e.Observe(ctx, cr); err != nil || obs.ResourceExists {
+		t.Fatalf("Observe() of a missing token under [Observe] = %+v, %v; want that it does not exist", obs, err)
+	}
+	cr.SetManagementPolicies(xpv2.ManagementPolicies{xpv2.ManagementActionObserve, xpv2.ManagementActionDelete})
 	if _, err := e.Observe(ctx, cr); err == nil || !strings.Contains(err.Error(), "does not exist") {
-		t.Fatalf("Observe() of a missing token: err = %v, want that it does not exist", err)
+		t.Fatalf("Observe() of a missing token under [Observe, Delete]: err = %v, want that it does not exist", err)
 	}
 	deleted := cr.DeepCopy()
 	deleted.SetDeletionTimestamp(ptr.To(metav1.Now()))
