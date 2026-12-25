@@ -53,10 +53,24 @@ func (e *APIError) Error() string {
 	if e.RayID != "" {
 		b.WriteString(" (cf-ray " + e.RayID + ")")
 	}
-	if hint := hintFor(e.StatusCode); hint != "" {
+	if hint := hintFor(e.StatusCode); hint != "" && (e.StatusCode != http.StatusNotFound || e.missing()) {
 		b.WriteString("; " + hint)
 	}
 	return b.String()
+}
+
+// The error codes with which Cloudflare says that an object does not exist.
+const (
+	codeNoRecord = 81044 // a DNS record
+	codeNoBucket = 10006 // an R2 bucket
+)
+
+// missing reports whether Cloudflare itself says that a DNS record or an R2
+// bucket does not exist. Any other 404 proves nothing: a proxy sends one
+// without a code of Cloudflare's, and Cloudflare sends one for an unknown
+// route too.
+func (e *APIError) missing() bool {
+	return e.StatusCode == http.StatusNotFound && (e.Code == codeNoRecord || e.Code == codeNoBucket)
 }
 
 // hintFor says what an error status usually means for this provider.
@@ -90,8 +104,12 @@ func statusOf(err error) int {
 	return 0
 }
 
-// IsNotFound reports whether err is an HTTP 404 of the Cloudflare API.
-func IsNotFound(err error) bool { return statusOf(err) == http.StatusNotFound }
+// IsNotFound reports whether err is Cloudflare's own answer that a DNS record
+// or an R2 bucket does not exist.
+func IsNotFound(err error) bool {
+	var apiErr *APIError
+	return errors.As(err, &apiErr) && apiErr.missing()
+}
 
 // A ZoneNotFoundError reports that no zone of a name is visible to the API
 // token.
