@@ -191,7 +191,8 @@ to read the bucket or its configuration; an `AccountToken` costs one to find the
 50 account tokens, plus a read of its definition Secret from Kubernetes if it names one. A
 `ZoneSetting` or `BotManagement` change costs three more requests (it reads the live state again right
 before writing it); creating a zone costs two (it finds the account first), and every other change
-one. The provider logs no token, token value, zone, account or token ID, request URL or body, and puts none in conditions or events.
+one. The provider logs no token, token value, zone, account or token ID, request URL or body, and puts
+none in conditions or events.
 
 Only one provider pod works at a time, even during a rollout (`--leader-election`, on by default).
 A pod that runs without it, such as one from a version where it was off by default, does not take
