@@ -104,6 +104,7 @@ type failure struct {
 	status       int
 	code         int64
 	message      string
+	page         bool
 }
 
 // A Server is the fake. Lock it to read or change its state while a test
@@ -160,6 +161,11 @@ func New(t *testing.T) *Server {
 		for i, f := range s.failures {
 			if f.method == r.Method && f.path == r.URL.Path {
 				s.failures = slices.Delete(s.failures, i, i+1)
+				if f.page {
+					w.WriteHeader(f.status)
+					_, _ = io.WriteString(w, f.message) //nolint:errcheck // The client sees a short body.
+					return
+				}
 				writeError(w, f.status, f.code, f.message)
 				return
 			}
@@ -183,6 +189,14 @@ func (s *Server) Fail(method, path string, status int, code int64, message strin
 	s.Lock()
 	defer s.Unlock()
 	s.failures = append(s.failures, failure{method: method, path: path, status: status, code: code, message: message})
+}
+
+// FailFromProxy makes the next request with the method and path answer status
+// with a body that Cloudflare did not write, as a proxy would.
+func (s *Server) FailFromProxy(method, path string, status int, body string) {
+	s.Lock()
+	defer s.Unlock()
+	s.failures = append(s.failures, failure{method: method, path: path, status: status, message: body, page: true})
 }
 
 // RequestsTo returns the requests with the method whose path starts with

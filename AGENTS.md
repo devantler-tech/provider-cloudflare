@@ -108,6 +108,12 @@ base URL's scheme and host; the HTTP client refuses redirects; SDK retries are o
   content, so it cannot delete another's record (`TestObserveDeleted`,
   `TestObserveDeletedSeveralAsksForTheID`). `TestObserve`,
   `TestCreateLostAnswerIsAdopted` and `TestReconcileAdoptsWithoutChanging` guard it.
+- **Only Cloudflare's own code means gone.** `IsNotFound` holds for a 404 with code 81044 (no such
+  DNS record) or 10006 (no such R2 bucket). Any other 404, such as a proxy's page or an unknown
+  route, is an error: read as "gone" it would create a second record or release a live object.
+  The code for a lock, a lifecycle or a managed domain of a missing bucket is not documented, so
+  after any other 404 there the bucket itself is read. `TestOnlyCloudflareSaysMissing`,
+  `TestBucketDecidesWhetherItIsMissing` and `TestObserveProxyNotFound` guard it.
 - **Namespaces not in `spec.allowedNamespaces` are refused before anything else.** `NewClient`
   (`internal/controller/reconciler/reconciler.go`) checks the allow-list before tracking usage,
   reading the Secret or calling Cloudflare. `TestNewClient` and `TestConnectRefusesBeforeAnyCall`

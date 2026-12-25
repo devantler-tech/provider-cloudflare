@@ -325,6 +325,42 @@ func TestDeleteDNSRecord(t *testing.T) {
 	}
 }
 
+// TestOnlyCloudflareSaysMissing proves that a 404 means a missing record only
+// with Cloudflare's own code for it. A proxy's 404, or Cloudflare's for an
+// unknown route, read as a missing record would create a second one, or
+// release a deleted one that still exists.
+func TestOnlyCloudflareSaysMissing(t *testing.T) {
+	const noRecord, noBucket = `{"errors":[{"code":81044}]}`, `{"errors":[{"code":10006}]}`
+	for name, tc := range map[string]struct {
+		status  int
+		body    string
+		missing bool
+	}{
+		"Record":     {http.StatusNotFound, noRecord, true},
+		"Bucket":     {http.StatusNotFound, noBucket, true},
+		"Empty":      {http.StatusNotFound, "", false},
+		"Page":       {http.StatusNotFound, "<html><body>404 Not Found</body></html>", false},
+		"OtherJSON":  {http.StatusNotFound, `{"error":{"code":404,"status":"NOT_FOUND"}}`, false},
+		"NoErrors":   {http.StatusNotFound, `{"success":false,"errors":[]}`, false},
+		"Route":      {http.StatusNotFound, `{"errors":[{"code":7000,"message":"No route for that URI"}]}`, false},
+		"BadGateway": {http.StatusBadGateway, noRecord, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			srv, c, z := newClientWithZone(t)
+			r := srv.AddRecord(z, cloudflaretest.Record{Name: zone, Type: "TXT", Content: `"hello"`, TTL: 1})
+			srv.FailFromProxy(http.MethodGet, recordsPath(z.ID, r.ID), tc.status, tc.body)
+			_, err := c.GetDNSRecord(context.Background(), z.ID, r.ID)
+			if err == nil || IsNotFound(err) != tc.missing || strings.Contains(err.Error(), "does not exist") != tc.missing {
+				t.Errorf("GetDNSRecord() error = %v, want missing %t", err, tc.missing)
+			}
+			srv.FailFromProxy(http.MethodDelete, recordsPath(z.ID, r.ID), tc.status, tc.body)
+			if err := c.DeleteDNSRecord(context.Background(), z.ID, r.ID); (err == nil) != tc.missing {
+				t.Errorf("DeleteDNSRecord() error = %v, want success %t", err, tc.missing)
+			}
+		})
+	}
+}
+
 // TestDNSRecordErrorsAreSanitized proves that an error never repeats the
 // zone ID, the record ID, the token or the request path, even when
 // Cloudflare's message does.

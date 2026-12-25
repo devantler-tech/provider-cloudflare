@@ -377,10 +377,7 @@ func TestErrorsAreSanitized(t *testing.T) {
 	})
 	t.Run("UnknownSetting", func(t *testing.T) {
 		_, err := c.GetSetting(context.Background(), z.ID, "nope")
-		check(t, err, "404")
-		if !IsNotFound(err) {
-			t.Errorf("IsNotFound(%v) = false", err)
-		}
+		check(t, err, "404", "1003")
 	})
 	t.Run("PutRefused", func(t *testing.T) {
 		live, err := c.GetBotManagement(context.Background(), z.ID)
