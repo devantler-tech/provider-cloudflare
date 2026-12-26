@@ -33,7 +33,7 @@ type Record struct {
 
 // recordTypes are the record types the fake takes, and whether each can be
 // proxied.
-var recordTypes = map[string]bool{"A": true, "AAAA": true, "CNAME": true, "MX": false, "TXT": false}
+var recordTypes = map[string]bool{"A": true, "AAAA": true, "CNAME": true, "MX": false, "NS": false, "TXT": false}
 
 // AddRecord adds a copy of r to the zone, with a new ID unless r has one,
 // and returns it. It does not check r.

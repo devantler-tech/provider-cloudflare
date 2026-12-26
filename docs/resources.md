@@ -64,7 +64,7 @@ alone for good, set `spec.managementPolicies` to `[Observe, Create, Update, Dele
 
 One DNS record of the zone `zoneName`. `name` is the record's full name, the zone name itself for
 the apex or a name under it, such as `www.example.com` or `*.example.com`, in lower case; `type` is
-`A`, `AAAA`, `CNAME`, `MX` or `TXT`. Neither the zone, the name nor the type can change.
+`A`, `AAAA`, `CNAME`, `MX`, `NS` or `TXT`. Neither the zone, the name nor the type can change.
 `content` is the record's value exactly as Cloudflare stores it, such as `192.0.2.1`,
 `www.example.com` or `"v=spf1 -all"` with the quotes Cloudflare keeps around TXT content, because
 it is compared as it is.
@@ -90,7 +90,7 @@ Without the `crossplane.io/external-name` annotation, the provider looks the rec
 and type. When the zone holds exactly one such record, the provider adopts it and records its ID as
 the external name; adopting writes nothing to Cloudflare, and from then on only the fields the spec
 sets that differ from the record are changed. When the zone holds none, `Create` makes it. When it
-holds several, which `A`, `AAAA`, `MX` and `TXT` records often do, the provider adopts the one whose
+holds several, which `A`, `AAAA`, `MX`, `NS` and `TXT` records often do, the provider adopts the one whose
 content equals the spec's `content`, but only when it can save that record's ID: never for a
 resource being deleted, and, when the management policies omit `LateInitialize`, only before the
 resource's finalizer is saved. Otherwise, or when none or several of them have that content, the
