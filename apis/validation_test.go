@@ -439,6 +439,13 @@ func TestValidation(t *testing.T) {
 		"DNSRecordMX": {
 			manifest: dns + `name: example.com, type: MX, content: mail.example.com, priority: 10}}}`,
 		},
+		"DNSRecordNS": {
+			manifest: dns + `name: sub.example.com, type: NS, content: ns1.example.net}}}`,
+		},
+		"DNSRecordProxiedNS": {
+			manifest: dns + `name: sub.example.com, type: NS, content: ns1.example.net, proxied: true}}}`,
+			wantErr:  "only A, AAAA and CNAME records can be proxied",
+		},
 		"DNSRecordWildcardAAAA": {
 			manifest: dns + `name: "*.example.com", type: AAAA, content: "2001:db8::1", ttl: 30}}}`,
 		},
@@ -459,7 +466,7 @@ func TestValidation(t *testing.T) {
 			wantErr:  "spec.forProvider.name in body should match",
 		},
 		"DNSRecordOtherType": {
-			manifest: dns + `name: example.com, type: NS, content: ns.example.net}}}`,
+			manifest: dns + `name: example.com, type: SRV, content: 10 5060 sip.example.com}}}`,
 			wantErr:  unsupported,
 		},
 		"DNSRecordWithoutContent": {

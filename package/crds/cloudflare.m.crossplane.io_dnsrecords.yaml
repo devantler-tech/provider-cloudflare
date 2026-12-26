@@ -91,7 +91,7 @@ spec:
                     description: |-
                       Content is the record's content exactly as Cloudflare stores and
                       reports it: an IPv4 address for A, an IPv6 address for AAAA, a host
-                      name for CNAME and MX, and the text, with its quotes, for TXT.
+                      name for CNAME, MX and NS, and the text, with its quotes, for TXT.
                     maxLength: 4096
                     minLength: 1
                     type: string
@@ -152,6 +152,7 @@ spec:
                     - AAAA
                     - CNAME
                     - MX
+                    - NS
                     - TXT
                     type: string
                     x-kubernetes-validations:
