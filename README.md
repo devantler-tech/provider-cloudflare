@@ -21,7 +21,7 @@ adopted, never created a second time.
 | `Zone`              | a zone: its existence and its type                                                     |
 | `ZoneSetting`       | one setting of a zone, such as `email_obfuscation` or `nel`                            |
 | `BotManagement`     | a zone's bot management: Bot Fight Mode, JavaScript detections and the AI bot controls |
-| `DNSRecord`         | one DNS record of a zone: an `A`, `AAAA`, `CNAME`, `MX` or `TXT` record                |
+| `DNSRecord`         | one DNS record of a zone: an `A`, `AAAA`, `CNAME`, `MX`, `NS` or `TXT` record          |
 | `R2Bucket`          | an R2 bucket: its existence, jurisdiction and default storage class                    |
 | `R2BucketLock`      | the lock rules of an R2 bucket                                                         |
 | `R2BucketLifecycle` | the lifecycle rules of an R2 bucket                                                    |
@@ -152,7 +152,7 @@ Then start from the examples:
 - [`accounttoken-observe.yaml`](examples/accounttoken-observe.yaml) — see when an existing account
   API token expires and when it was last used.
 - [`accounttoken.yaml`](examples/accounttoken.yaml) — manage an account API token whose definition
-  comes from a Secret.
+  comes from a Secret that you create first; the file shows its content.
 
 [Resources](docs/resources.md) explains each kind's fields, how an existing object is found and
 adopted, and how to only observe one.
