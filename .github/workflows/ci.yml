@@ -61,7 +61,7 @@ jobs:
       # We could run 'make lint' but we prefer this action because it leaves
       # 'annotations' (i.e. it comments on PRs to point out linter violations).
       - name: Install golangci-lint
-        uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
+        uses: golangci/golangci-lint-action@7ea8a6a1a5d2fe712d3dd4b2c555144a110eb5b6 # v10.0.0
         with:
           version: ${{ env.GOLANGCI_VERSION }}
           install-only: true
@@ -384,7 +384,7 @@ jobs:
       ]
     if: ${{ always() }}
     steps:
-      - uses: devantler-tech/.github/actions/aggregate-job-checks@48aa13607b8e543312569ddace43968cf0dd2715 # v26.24.0
+      - uses: devantler-tech/.github/actions/aggregate-job-checks@2b9c0ed7b7cf71bed1090b3902d317caed8524c0 # v28.3.2
         with:
           check-workflow-startup: ${{ contains(fromJSON('["pull_request","push","merge_group"]'), github.event_name) }}
           job-results: >-
