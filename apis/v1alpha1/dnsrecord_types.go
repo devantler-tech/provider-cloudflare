@@ -44,13 +44,13 @@ type DNSRecordParameters struct {
 	Name string `json:"name"`
 
 	// Type is the record's type. Immutable.
-	// +kubebuilder:validation:Enum=A;AAAA;CNAME;MX;TXT
+	// +kubebuilder:validation:Enum=A;AAAA;CNAME;MX;NS;TXT
 	// +kubebuilder:validation:XValidation:rule="self == oldSelf",message="spec.forProvider.type is immutable"
 	Type string `json:"type"`
 
 	// Content is the record's content exactly as Cloudflare stores and
 	// reports it: an IPv4 address for A, an IPv6 address for AAAA, a host
-	// name for CNAME and MX, and the text, with its quotes, for TXT.
+	// name for CNAME, MX and NS, and the text, with its quotes, for TXT.
 	// +kubebuilder:validation:MinLength=1
 	// +kubebuilder:validation:MaxLength=4096
 	Content string `json:"content"`
