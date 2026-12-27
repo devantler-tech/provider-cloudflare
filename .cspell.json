@@ -8,7 +8,9 @@
     "go.mod",
     "go.sum",
     "**/zz_generated.*.go",
-    "package/crds/**"
+    "package/crds/**",
+    ".github/workflows/codeql.yaml",
+    ".github/workflows/template-sync.yaml"
   ],
   "words": [
     "Upbound",
