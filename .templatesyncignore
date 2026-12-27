@@ -1,0 +1,8 @@
+# Which files the weekly template sync brings from devantler-tech/application-template.
+#
+# This provider owns everything except the two workflows named below. Each line is a git
+# pathspec: `*` leaves every file out, and `:!<path>` lets that one file in. To receive
+# another shared file, add a line for it here.
+:!.github/workflows/codeql.yaml
+:!.github/workflows/template-sync.yaml
+*

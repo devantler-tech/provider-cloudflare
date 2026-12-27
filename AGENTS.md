@@ -236,5 +236,8 @@ Repo-specific watch-list for the daily engineer:
   and the package build; the release workflow publishes and signs the xpkg at
   `ghcr.io/devantler-tech/provider-cloudflare` and copies it unchanged to the Upbound Marketplace.
   Keep both green; root-cause failures.
+- **Synced workflows.** `codeql.yaml` and `template-sync.yaml` come from `devantler-tech/application-template` each
+  week; change them there. `codeql.yaml` stays off until the repository variable `CODEQL_SETUP` is
+  `advanced`, which needs GitHub's default CodeQL setup turned off first.
 - **Agent-file freshness.** Keep this `AGENTS.md` in sync with the layout, the validate commands, the
   assumptions and the generated-artifact list. Copilot reads `AGENTS.md` directly — don't let it drift.

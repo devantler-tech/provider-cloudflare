@@ -1,0 +1,36 @@
+name: 🔄 Template Sync
+
+on:
+  schedule:
+    - cron: "17 6 * * 1" # weekly, Monday 06:17 UTC
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  template-sync:
+    # Skipped in the template repo itself (it is the sync source); runs in every
+    # application created from this template, where it opens a PR with template
+    # changes. The template is matched by its repository ID, which survives renames.
+    if: github.repository_id != '1253884448'
+    # The reusable workflow's job opens the sync PR, so the caller must grant it
+    # write to contents + pull-requests. A reusable workflow cannot be granted
+    # more than the caller, and the top-level `permissions: {}` grants none, so
+    # without this the run fails at startup (reusable-workflow permission check)
+    # — both here and in every tenant where the job actually runs.
+    # id-token: write lets the shared workflow prove its identity to the GitHub
+    # token broker (devantler-tech/monorepo ADR 0020) instead of minting from the
+    # App key. Granting it is harmless until the workflow asks for it, and it must
+    # be here first: a reusable job that asks for more than its caller grants
+    # fails at startup.
+    permissions:
+      contents: write
+      pull-requests: write
+      id-token: write
+    uses: devantler-tech/.github/.github/workflows/template-sync.yaml@f5aaec85abc35059317b5063d8657817b54f4321 # v28.0.3
+    with:
+      source-repo-path: devantler-tech/application-template
+      use-app-token: true
+      # Adds the entries of this template's .templatesyncignore that a tenant's copy lacks,
+      # so an exclusion added here also reaches tenants created before it (#171).
+      merge-template-ignore-entries: true
