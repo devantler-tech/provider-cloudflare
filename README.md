@@ -65,6 +65,9 @@ The provider is ready when the second command shows `INSTALLED` and `HEALTHY` as
 the provider only adds resource types to the cluster; nothing reaches Cloudflare until you configure
 it and create a resource.
 
+Browse released versions and resource documentation in the
+[Cloudflare provider listing on Upbound Marketplace](https://marketplace.upbound.io/providers/devantler-tech/provider-cloudflare).
+
 Crossplane turns on a provider's resource types only when a `ManagedResourceActivationPolicy`
 activates them. The default policy that Crossplane installs activates every type. If your Crossplane
 installation disables or replaces that default, apply a policy that activates them:
