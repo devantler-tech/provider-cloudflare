@@ -299,6 +299,22 @@ jobs:
       - name: Validate Example Manifests
         run: hack/validate-examples.sh
 
+  verify-install-package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Test install package verification
+        run: hack/verify-install-package.test.sh
+
+      - name: Verify the public install package
+        run: hack/verify-install-package.sh
+
   publish-artifacts:
     runs-on: ubuntu-24.04
 
@@ -380,6 +396,7 @@ jobs:
         vulnerability-scan,
         local-deploy,
         validate-examples,
+        verify-install-package,
         publish-artifacts,
       ]
     if: ${{ always() }}
@@ -395,4 +412,5 @@ jobs:
             ${{ needs.vulnerability-scan.result }}
             ${{ needs.local-deploy.result }}
             ${{ needs.validate-examples.result }}
+            ${{ needs.verify-install-package.result }}
             ${{ needs.publish-artifacts.result }}
