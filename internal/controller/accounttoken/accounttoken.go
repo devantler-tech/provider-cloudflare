@@ -106,7 +106,7 @@ func (e *external) Observe(ctx context.Context, cr *v1alpha1.AccountToken) (mana
 		return managed.ExternalObservation{ResourceExists: true}, nil
 	}
 	if p.DefinitionSecretRef == nil {
-		cr.SetConditions(xpv2.Available())
+		cr.SetConditions(readiness(t.Status))
 		return managed.ExternalObservation{ResourceExists: true, ResourceUpToDate: true}, nil
 	}
 	def, err := readDefinition(ctx, e.kube, cr)
@@ -114,7 +114,7 @@ func (e *external) Observe(ctx context.Context, cr *v1alpha1.AccountToken) (mana
 		return managed.ExternalObservation{}, err
 	}
 	e.def = def
-	cr.SetConditions(xpv2.Available())
+	cr.SetConditions(readiness(t.Status))
 	upToDate := sameDefinition(def, &t.TokenDefinition)
 	diff := ""
 	if !upToDate {
@@ -122,6 +122,15 @@ func (e *external) Observe(ctx context.Context, cr *v1alpha1.AccountToken) (mana
 		diff = "definition"
 	}
 	return managed.ExternalObservation{ResourceExists: true, ResourceUpToDate: upToDate, Diff: diff}, nil
+}
+
+// The provider preserves the token's status on update. Disabling it affects
+// readiness independently of whether its definition is up to date.
+func readiness(status string) xpv2.Condition {
+	if status == "disabled" {
+		return xpv2.Unavailable().WithMessage("The account API token is disabled in Cloudflare.")
+	}
+	return xpv2.Available()
 }
 
 // reportsMissing returns whether Observe itself must report a missing token:
