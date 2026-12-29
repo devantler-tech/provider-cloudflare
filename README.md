@@ -183,6 +183,16 @@ default, set it explicitly before you delete the resource. The other kinds wait 
 done it, and retry with the reason in the resource's conditions if it refuses. Without `Delete` in
 the management policies, deleting any resource changes nothing in Cloudflare.
 
+Delete each `DNSRecord` before deleting its zone. If the zone disappears from the token's list,
+the provider cannot tell whether the zone is gone or the token has lost `Zone Read`. It keeps
+the finalizer on the `DNSRecord`, reports the lookup error and retries. Restore access to let
+the provider delete the record.
+
+If you have confirmed that the zone is gone, set `spec.managementPolicies: [Observe]` on the
+`DNSRecord` before deleting it or while it is waiting for deletion. With management policies
+enabled, this removes `Delete` (including the default `*`) and lets Crossplane finish without
+calling Cloudflare. Any record that still exists will remain in Cloudflare.
+
 ## Operate
 
 The provider polls each resource every 5 minutes by default (`--poll`). Observing a `Zone` costs one

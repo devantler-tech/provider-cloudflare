@@ -6,6 +6,8 @@ package dnsrecord
 
 import (
 	"context"
+	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/crossplane/crossplane-runtime/v2/pkg/logging"
@@ -17,6 +19,7 @@ import (
 	"github.com/go-logr/logr"
 	"github.com/google/go-cmp/cmp"
 	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/utils/ptr"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -59,19 +62,7 @@ func TestReconcileAdoptsWithoutChanging(t *testing.T) {
 			// The CRD defaults the policies to *, which the fake client does
 			// not; without any the reconciler pauses.
 			cr.SetManagementPolicies(tc.policies)
-			kube := fake.NewClientBuilder().WithScheme(controllertest.Scheme(t)).WithObjects(cr, providerConfig(cr.Namespace), tokenSecret(cr.Namespace)).WithStatusSubresource(cr).Build()
-			rec := managed.NewReconciler(&xpfake.Manager{Client: kube, Scheme: controllertest.Scheme(t), Logger: logr.Discard()},
-				resource.ManagedKind(v1alpha1.DNSRecordGroupVersionKind),
-				managed.WithTypedExternalConnector[*v1alpha1.DNSRecord](&reconciler.Connector[*v1alpha1.DNSRecord]{
-					Kube: kube, Usage: noUsage{}, Settings: cloudflare.Settings{BaseURL: srv.BaseURL()},
-					External: NewExternal, Deletes: true,
-				}),
-				managed.WithInitializers(),
-				managed.WithFinalizer(reconciler.NewFinalizer(kube)),
-				managed.WithDeterministicExternalName(true),
-				managed.WithManagementPolicies(),
-				managed.WithLogger(logging.NewNopLogger()),
-			)
+			kube, rec := recordReconciler(t, srv, cr)
 			for range 3 {
 				if _, err := rec.Reconcile(context.Background(), reconcile.Request{NamespacedName: client.ObjectKeyFromObject(cr)}); err != nil {
 					t.Fatalf("Reconcile() error = %v", err)
@@ -99,6 +90,68 @@ func TestReconcileAdoptsWithoutChanging(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestReconcileDeleteWaitsForZoneVisibility(t *testing.T) {
+	srv := cloudflaretest.New(t)
+	z := srv.AddZone(zoneName)
+	record := srv.AddRecord(z, apex())
+	cr := newCR(v1alpha1.DNSRecordParameters{})
+	cr.SetProviderConfigReference(&xpv2.ProviderConfigReference{Kind: v1alpha1.ProviderConfigKind, Name: "default"})
+	controllertest.Only(cr, xpv2.ManagementActionAll)
+	meta.SetExternalName(cr, record.ID)
+	meta.AddFinalizer(cr, managed.FinalizerName)
+	cr.SetDeletionTimestamp(ptr.To(metav1.Now()))
+	kube, rec := recordReconciler(t, srv, cr)
+	key := client.ObjectKeyFromObject(cr)
+	run := func() {
+		t.Helper()
+		if _, err := rec.Reconcile(t.Context(), reconcile.Request{NamespacedName: key}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// A temporary loss of Zone Read hides a zone that still holds the record.
+	srv.Lock()
+	delete(srv.Zones, z.ID)
+	srv.Unlock()
+	run()
+	got := &v1alpha1.DNSRecord{}
+	if err := kube.Get(t.Context(), key, got); err != nil || !meta.FinalizerExists(got, managed.FinalizerName) {
+		t.Fatalf("deletion released the record without seeing its zone: %v", err)
+	}
+	if c := got.GetCondition(xpv2.TypeSynced); c.Status != corev1.ConditionFalse || !strings.Contains(c.Message, "Zone Read") {
+		t.Errorf("Synced condition = %+v, want the zone visibility error", c)
+	}
+	controllertest.CheckNoWrites(t, srv, "Observe")
+
+	srv.Lock()
+	srv.Zones[z.ID] = z
+	srv.Unlock()
+	run() // The restored permission lets the provider delete the record.
+	run() // Confirm the record is gone and release the finalizer.
+	if !apierrors.IsNotFound(kube.Get(t.Context(), key, got)) || len(requestsTo(srv, http.MethodDelete, z)) != 1 {
+		t.Error("restored access did not complete deletion with one DELETE")
+	}
+}
+
+func recordReconciler(t *testing.T, srv *cloudflaretest.Server, cr *v1alpha1.DNSRecord) (client.Client, *managed.Reconciler) {
+	t.Helper()
+	scheme := controllertest.Scheme(t)
+	kube := fake.NewClientBuilder().WithScheme(scheme).WithObjects(cr, providerConfig(cr.Namespace), tokenSecret(cr.Namespace)).WithStatusSubresource(cr).Build()
+	rec := managed.NewReconciler(&xpfake.Manager{Client: kube, Scheme: scheme, Logger: logr.Discard()},
+		resource.ManagedKind(v1alpha1.DNSRecordGroupVersionKind),
+		managed.WithTypedExternalConnector[*v1alpha1.DNSRecord](&reconciler.Connector[*v1alpha1.DNSRecord]{
+			Kube: kube, Usage: noUsage{}, Settings: cloudflare.Settings{BaseURL: srv.BaseURL()},
+			External: NewExternal, Deletes: true,
+		}),
+		managed.WithInitializers(),
+		managed.WithFinalizer(reconciler.NewFinalizer(kube)),
+		managed.WithDeterministicExternalName(true),
+		managed.WithManagementPolicies(),
+		managed.WithLogger(logging.NewNopLogger()),
+	)
+	return kube, rec
 }
 
 func providerConfig(ns string) *v1alpha1.ProviderConfig {

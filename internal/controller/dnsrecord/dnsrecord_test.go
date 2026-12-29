@@ -368,9 +368,9 @@ func TestObserveDeleted(t *testing.T) {
 		annotatedGone bool
 		wantExists    bool
 	}{
-		"RecordExists": {zone: true, record: true, wantExists: true},
-		"RecordGone":   {zone: true},
-		"ZoneGone":     {},
+		"RecordExists":   {zone: true, record: true, wantExists: true},
+		"RecordGone":     {zone: true},
+		"ZoneNotVisible": {},
 		// The annotated record is gone and another record has the same
 		// name, type and content: it may be another DNSRecord's, so a
 		// deleting DNSRecord must not take it.
@@ -391,6 +391,10 @@ func TestObserveDeleted(t *testing.T) {
 			}
 			cr.SetDeletionTimestamp(ptr.To(metav1.Now()))
 			obs, err := NewExternal(c).Observe(context.Background(), cr)
+			if !tc.zone {
+				controllertest.CheckMissingZone(t, srv, "Observe", err, "Zone Read")
+				return
+			}
 			if err != nil || obs.ResourceExists != tc.wantExists {
 				t.Errorf("Observe() of a deleting DNSRecord = %+v, %v; want exists %t", obs, err, tc.wantExists)
 			}

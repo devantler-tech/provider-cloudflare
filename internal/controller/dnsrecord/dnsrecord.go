@@ -92,11 +92,9 @@ type external struct {
 func (e *external) Observe(ctx context.Context, cr *v1alpha1.DNSRecord) (managed.ExternalObservation, error) {
 	p := &cr.Spec.ForProvider
 	zoneID, err := e.client.ZoneID(ctx, p.ZoneName)
-	if cloudflare.IsZoneNotFound(err) && meta.WasDeleted(cr) {
-		// The zone is gone, and every record of it.
-		return managed.ExternalObservation{}, nil
-	}
 	if err != nil {
+		// An empty zone list can mean the token lost Zone Read. Even during
+		// deletion it tells us nothing about whether the record still exists.
 		return managed.ExternalObservation{}, errors.Wrap(err, errZone)
 	}
 	e.zoneID = zoneID
