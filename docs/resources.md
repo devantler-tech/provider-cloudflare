@@ -135,11 +135,16 @@ Rules are compared in any order, and Cloudflare's rules that the spec does not l
 ## AccountToken
 
 An account API token, found by its `name`. To only watch one, set
-`spec.managementPolicies: [Observe]` and leave `definitionSecretRef` out: `status.atProvider` then
-shows when the token expires and when it was last used. To be warned in time, alert on
-`status.atProvider.expiresOn`. Cloudflare no longer lists an expired token: `Synced` then turns
-`False`, while `Ready` stays `True` and the status keeps its last values. See
-[`accounttoken-observe.yaml`](../examples/accounttoken-observe.yaml).
+`spec.managementPolicies: [Observe]` and leave `definitionSecretRef` out.
+`status.atProvider` shows when the token expires and when it was last used. To be warned in time,
+alert on `status.atProvider.expiresOn`. See [`accounttoken-observe.yaml`](../examples/accounttoken-observe.yaml).
+
+`Ready` reflects the token's last observed status. An active token is ready. Disabling it in
+Cloudflare sets `Ready` to `False` with a message. The provider leaves that setting alone, so a
+successful observation still shows `Synced` as `True`, with or without a definition Secret.
+Re-enabling the token restores `Ready` to `True` on the next observation. When Cloudflare stops
+listing an expired token, an Observe-only resource shows `Synced` as `False` and keeps the last
+`Ready` condition and dates.
 
 To create or update a token, the provider needs its definition: the policies, with their permission
 group IDs and resources, the IP conditions and the dates. The definition is private, so it is never
