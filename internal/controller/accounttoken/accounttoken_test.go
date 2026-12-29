@@ -386,6 +386,20 @@ func TestUpdateWithoutToken(t *testing.T) {
 	}
 }
 
+func TestObserveDeletedWithoutVisibleAccount(t *testing.T) {
+	srv, e := connect(t)
+	srv.AddToken(tokenName, definition)
+	srv.Accounts = 0
+	cr := newCR()
+	cr.SetDeletionTimestamp(ptr.To(metav1.Now()))
+	_, err := e.Observe(context.Background(), cr)
+	var account *cloudflare.AccountError
+	if !errors.As(err, &account) || account.Count != 0 {
+		t.Errorf("Observe() error = %v, want the missing account error", err)
+	}
+	controllertest.CheckNoWrites(t, srv, "Observe")
+}
+
 // TestDeleteNeverReadsTheSecret proves that deletion neither needs nor
 // reads the definition Secret, and deletes the token.
 func TestDeleteNeverReadsTheSecret(t *testing.T) {
