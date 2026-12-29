@@ -8,6 +8,8 @@ name: 🔍 CodeQL
 # so this stays off until both switches are made, in this order:
 #   1. turn default setup off (Settings → Code security → CodeQL analysis), then
 #   2. set the repository variable CODEQL_SETUP to `advanced`.
+# GitHub hides that variable from a pull request from a fork. Such a pull request is scanned
+# once this workflow has delivered the latest results of the base branch.
 # The languages come from the repository's own files, so a new stack needs no edit here.
 # Fix its alerts in ordinary reviewed pull requests, never with Copilot Autofix.
 on:
@@ -28,10 +30,11 @@ concurrency:
 jobs:
   languages:
     name: Detect languages
-    if: vars.CODEQL_SETUP == 'advanced'
+    if: vars.CODEQL_SETUP == 'advanced' || github.event.pull_request.head.repo.fork
     runs-on: ubuntu-latest
     permissions:
-      contents: read # checkout only
+      contents: read # checkout
+      security-events: read # where the latest results came from, for a fork
     outputs:
       matrix: ${{ steps.detect.outputs.matrix }}
       config: ${{ steps.detect.outputs.config }}
@@ -39,11 +42,36 @@ jobs:
     steps:
       - &prepare-workspace
         name: 📥 Prepare read-only workspace
-        uses: devantler-tech/.github/actions/prepare-read-only-workspace@c3268c3c323a491efbc2b5b63d12eace6fa7d1a0 # v28.5.0
+        uses: devantler-tech/.github/actions/prepare-read-only-workspace@d31bec4382d369830bd2531fe39b058fe8407953 # v28.8.1
+      - name: 🍴 Check whose results the base branch has
+        id: fork
+        if: github.event.pull_request.head.repo.fork
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          set -euo pipefail
+          answer="${RUNNER_TEMP}/latest-analysis"
+          if ! gh api --method GET "repos/${GITHUB_REPOSITORY}/code-scanning/analyses" \
+            -f "ref=refs/heads/${BASE_REF}" -f tool_name=CodeQL -F per_page=1 \
+            --jq '.[0].analysis_key // ""' >"${answer}" 2>"${answer}.error"; then
+            # 403: code scanning is not available here. 404: there are no results yet.
+            grep -qE '\(HTTP (403|404)\)' "${answer}.error" || { cat "${answer}.error" >&2; exit 1; }
+            : >"${answer}"
+          fi
+          case "$(cat "${answer}")" in
+            .github/workflows/codeql.yaml:*) ;;
+            *)
+              echo 'skip=true' >>"${GITHUB_OUTPUT}"
+              echo "::notice::This workflow has not scanned ${BASE_REF}, so it does not scan a fork either."
+              ;;
+          esac
       # Each language CodeQL can analyse is included when a tracked file of its kind
       # exists; GitHub Actions workflows are always analysed.
       - name: 🧭 Detect
         id: detect
+        if: steps.fork.outputs.skip != 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -76,6 +104,7 @@ jobs:
   analyze:
     name: Analyze (${{ matrix.language }})
     needs: [languages]
+    if: needs.languages.outputs.matrix != ''
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
