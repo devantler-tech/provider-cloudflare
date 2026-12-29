@@ -50,3 +50,4 @@ scripts/scaffold.sh
 scripts/scaffold.test.sh
 .github/workflows/validate-stacks.yaml
 .templatesyncignore
+scripts/propose-news.test.sh
