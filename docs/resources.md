@@ -86,20 +86,18 @@ policies (`*`) the live `ttl` and `proxied` are copied into the spec once (late 
 like a zone's type. Changing `flattenCname` sends the record's other settings back with their live
 values.
 
-Without the `crossplane.io/external-name` annotation, the provider looks the record up by its name
-and type. When the zone holds exactly one such record, the provider adopts it and records its ID as
-the external name; adopting writes nothing to Cloudflare, and from then on only the fields the spec
-sets that differ from the record are changed. When the zone holds none, `Create` makes it. When it
-holds several, which `A`, `AAAA`, `MX`, `NS` and `TXT` records often do, the provider adopts the one whose
-content equals the spec's `content`, but only when it can save that record's ID: never for a
-resource being deleted, and, when the management policies omit `LateInitialize`, only before the
-resource's finalizer is saved. Otherwise, or when none or several of them have that content, the
-resource reports an error until you set the annotation to the ID of the record to manage, which the API's list of the
-zone's DNS records shows; it never makes another record of the set, because the one to manage may
-have drifted. A record the annotation names must have the spec's name and type. Adopting by
-name and type takes whichever single record is there, so for a name and type that will hold several
-records, set the annotation before you add the second one. `status.atProvider` shows the live
-`content`, `ttl`, `proxied`, `priority`, `comment` and `flattenCname`.
+Without the `crossplane.io/external-name` annotation, a single `CNAME` can be adopted by name and
+type. For `A`, `AAAA`, `MX`, `NS` and `TXT`, the provider adopts only a unique record with the same
+name, type and content. With `Create` enabled, a resource with different content can add a record
+of its own. Adopting a record writes nothing to Cloudflare and saves its ID as the external name.
+
+For a type that can share a name, the provider needs to save the adopted ID. A resource being
+deleted, or one whose finalizer is already saved and whose management policies omit `LateInitialize`,
+needs the annotation if a candidate exists. Set it to the record's ID to resolve ambiguity or to
+manage a drifted record that has no saved ID. The zone's DNS record list in the Cloudflare API shows
+the IDs. A saved ID still identifies a record after its content changes, provided the name and type
+match. `status.atProvider` shows the live `content`, `ttl`, `proxied`, `priority`, `comment` and
+`flattenCname`.
 
 ## R2Bucket
 

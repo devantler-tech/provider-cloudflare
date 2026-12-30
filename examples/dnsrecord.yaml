@@ -3,11 +3,11 @@
 # provider finds the zone by name, so no zone ID is written down.
 #
 # The external name (the crossplane.io/external-name annotation) is the
-# record's Cloudflare ID. It is left unset here, so the provider looks the
-# record up by its name and type: exactly one such record is adopted as it is
-# and its ID recorded; none is created (when the management policies include
-# Create); several is an error until you set the annotation to the ID of the
-# one to manage.
+# record's Cloudflare ID. It is left unset here, so the provider can adopt a
+# single CNAME of this name and save its ID. For types that can share a name,
+# such as NS and MX, the provider also matches the content. With Create
+# enabled, each resource with different content can add its own record. Set
+# the annotation to manage an existing record whose content has changed.
 #
 # A proxied record's ttl is always 1, automatic. Fields left unset, such as
 # comment or flattenCname, are not managed.

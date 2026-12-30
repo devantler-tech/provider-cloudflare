@@ -27,8 +27,9 @@ import (
 const (
 	errZone    = "cannot find the zone"
 	errGet     = "cannot get the DNS record that the crossplane.io/external-name annotation names"
-	errFind    = "cannot look the DNS record up by its name and type"
-	errNotThis = "the crossplane.io/external-name annotation names the %s record %q, not this DNSRecord's %s record %q; set it to the ID of this record, or remove it to look the record up by name and type"
+	errFind    = "cannot look up the DNS record"
+	errNeedID  = "set the crossplane.io/external-name annotation to the ID of the record to manage"
+	errNotThis = "the crossplane.io/external-name annotation names the %s record %q, not this DNSRecord's %s record %q; set it to the ID of this record, or remove it to let the provider find the record"
 	errCreate  = "cannot create the DNS record"
 	errUpdate  = "cannot update the DNS record"
 	errDelete  = "cannot delete the DNS record"
@@ -83,12 +84,8 @@ type external struct {
 	managed *v1alpha1.DNSRecordParameters
 }
 
-// Observe reads the record that the external name, its ID, names, or
-// without one looks the record up by its name and type, and adopts it when
-// the zone has exactly one, or exactly one of them has the spec's content and
-// its ID will be saved: it records its ID as the external name. When the record
-// the external name names is gone, it adopts the zone's one record of the
-// spec's name, type and content instead (see find).
+// Observe reads or adopts the record selected by find and records its ID as
+// the external name.
 func (e *external) Observe(ctx context.Context, cr *v1alpha1.DNSRecord) (managed.ExternalObservation, error) {
 	p := &cr.Spec.ForProvider
 	zoneID, err := e.client.ZoneID(ctx, p.ZoneName)
@@ -120,8 +117,7 @@ func (e *external) Observe(ctx context.Context, cr *v1alpha1.DNSRecord) (managed
 		Diff:             strings.Join(drifted, ", "),
 		// The update that saves the late-initialized spec also saves the
 		// adopted record's ID. Without LateInitialize, the update that
-		// adds the finalizer saves it on the first reconcile; otherwise
-		// the record is looked up by name and type again.
+		// adds the finalizer saves it on the first reconcile.
 		ResourceLateInitialized: reconciler.LateInitializes(cr) && (lateInitialize(p, r) || adopted),
 	}, nil
 }
@@ -139,16 +135,9 @@ func savesExternalName(cr *v1alpha1.DNSRecord) bool {
 	return reconciler.LateInitializes(cr) || !meta.FinalizerExists(cr, managed.FinalizerName)
 }
 
-// find returns the record that the external name names, or without one the
-// zone's one record of the spec's name and type, or nil when there is none.
-// When several records have the spec's name and type, it is the one of them
-// with the spec's content, if this reconcile saves its ID (savesExternalName).
-// A record the external name names must have the spec's name and type. When
-// that record is gone, the zone's one record of the spec's name, type and
-// content is returned instead: a create whose response was lost made it, and
-// it must be adopted rather than made again. A record with other content may
-// belong to another DNSRecord of the same set, so it is never taken. A
-// DNSRecord being deleted never takes another record this way.
+// find prefers the saved record ID and checks its name and type. If that ID
+// is missing from Cloudflare, a live DNSRecord can recover a unique record of
+// the same name, type and content, such as after a lost create response.
 func (e *external) find(ctx context.Context, cr *v1alpha1.DNSRecord) (*cloudflare.DNSRecord, error) {
 	p := cr.Spec.ForProvider
 	id := meta.GetExternalName(cr)
@@ -175,17 +164,30 @@ func (e *external) find(ctx context.Context, cr *v1alpha1.DNSRecord) (*cloudflar
 	return r, nil
 }
 
-// findWithoutID returns the zone's one record of the spec's name and type, or
-// nil when there is none. When there are several, it is the one of them with
-// the spec's content, if this reconcile saves its ID (savesExternalName).
+// findWithoutID uses content to distinguish members of a record set. It can
+// adopt an existing member only when the reconcile can save its ID.
 func (e *external) findWithoutID(ctx context.Context, cr *v1alpha1.DNSRecord) (*cloudflare.DNSRecord, error) {
 	p := cr.Spec.ForProvider
+	canSaveID := savesExternalName(cr)
+	if p.Type != "CNAME" && canSaveID {
+		r, err := e.client.FindDNSRecord(ctx, e.zoneID, p.Name, p.Type, &p.Content)
+		return r, errors.Wrap(err, errFind)
+	}
+
 	r, err := e.client.FindDNSRecord(ctx, e.zoneID, p.Name, p.Type, nil)
+	if p.Type != "CNAME" {
+		// No ID would be saved. If a candidate exists, require an
+		// explicit ID before managing or deleting a record in the set.
+		if r != nil {
+			return nil, errors.New(errNeedID)
+		}
+		return nil, errors.Wrap(err, errFind)
+	}
+
+	// A single CNAME can still be adopted by name and type. Keep
+	// ambiguity handling for a listing that returns several CNAMEs.
 	var several *cloudflare.AmbiguousDNSRecordError
-	if errors.As(err, &several) && savesExternalName(cr) {
-		// A record set: its one record with the spec's content is this
-		// DNSRecord's. With none, the record may have drifted, and making
-		// another would duplicate it, so the ambiguity stands.
+	if errors.As(err, &several) && canSaveID {
 		match, matchErr := e.client.FindDNSRecord(ctx, e.zoneID, p.Name, p.Type, &p.Content)
 		if matchErr != nil || match != nil {
 			return match, errors.Wrap(matchErr, errFind)
