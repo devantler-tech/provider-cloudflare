@@ -93,22 +93,17 @@ base URL's scheme and host; the HTTP client refuses redirects; SDK retries are o
   the zone name. Without it, `Observe` reads the live values but reports that the object does not
   exist, as the README says, or an error when the policies allow `Update` but not `Create`: the
   managed reconciler never calls `Update` for a missing object, so nothing would be enforced
-  (`CheckEnforced`, `TestObserveUnenforced`). A `DNSRecord` is found by the record ID in its annotation, and a record
-  of another name or type is an error; it adopts by name and type without an annotation only when
-  exactly one record of that name and type exists, or, when several do, exactly one of them has the
-  spec's content and this reconcile saves its ID (`savesExternalName`); otherwise it needs the
-  external-name annotation.
-  Adopting records the ID as the external name, saved by the late-initialize update or, with
-  `[Observe]`, by the update that adds the finalizer, and writes nothing to Cloudflare. If the
-  annotation is removed later under `[Observe]`, the record is looked up by name and type on every
-  reconcile. A second record of that name and type is then an error that changes nothing, because
-  the finalizer is already saved, and setting the annotation again ends it. A retry after a lost
-  `Create` adopts the record it made the same way. When the record the annotation names is gone,
-  only the one record of the spec's name, type and content is adopted: a record with other content may be another `DNSRecord`'s in the
-  same set. A `DNSRecord` being deleted never adopts this way, nor a record of a set by its
-  content, so it cannot delete another's record (`TestObserveDeleted`,
-  `TestObserveDeletedSeveralAsksForTheID`). `TestObserve`,
-  `TestCreateLostAnswerIsAdopted` and `TestReconcileAdoptsWithoutChanging` guard it.
+  (`CheckEnforced`, `TestObserveUnenforced`). A `DNSRecord` uses the ID in its external-name
+  annotation and checks that the name and type match. An unannotated `CNAME` can adopt a single
+  record by name and type. Types that can share a name adopt only a unique record of the same
+  name, type and content, so `Create` can add a different member to the set.
+  Adopting saves the ID through late initialization or through the update that adds the finalizer
+  and writes nothing to Cloudflare. An unannotated resource for a type that can share a name
+  needs an explicit ID if any candidate exists and the reconcile cannot save the ID, including
+  during deletion. A retry after a lost `Create` adopts the record it made by content. When the
+  annotated record is gone, only a unique record of the same name, type and content can be
+  adopted, and a deleting resource adopts none. `TestObserve`, `TestObserveDeleted`,
+  `TestCreateLostAnswerIsAdopted` and `TestReconcileAdoptsWithoutChanging` guard these rules.
 - **Only Cloudflare's own code means gone.** `IsNotFound` holds for a 404 with code 81044 (no such
   DNS record) or 10006 (no such R2 bucket). Any other 404, such as a proxy's page or an unknown
   route, is an error: read as "gone" it would create a second record or release a live object.
