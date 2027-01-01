@@ -52,7 +52,8 @@ spec:
 
 ## Install
 
-You need a Kubernetes cluster with Crossplane v2 installed. Apply
+You need a Kubernetes cluster with Crossplane v2 installed. To check who built the package before you
+install it, see [Check the package first](#check-the-package-first). Apply
 [`examples/install.yaml`](examples/install.yaml), which names a recent
 [release](https://github.com/devantler-tech/provider-cloudflare/releases):
 
@@ -81,6 +82,29 @@ spec:
   activate:
     - "*.cloudflare.m.crossplane.io"
 ```
+
+### Check the package first
+
+Every release is signed by this repository's
+[publishing workflow](.github/workflows/publish-provider-package.yml). With
+[Cosign](https://docs.sigstore.dev/cosign/system_config/installation/) 3 you can check that before
+you install the provider. The commands read the version from `install.yaml`, so you check the
+release that file installs:
+
+```sh
+curl -fsSLO https://raw.githubusercontent.com/devantler-tech/provider-cloudflare/main/examples/install.yaml
+VERSION=$(sed -n 's/^ *package: .*provider-cloudflare:\(v[0-9.]*\)$/\1/p' install.yaml)
+cosign verify \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  --certificate-identity "https://github.com/devantler-tech/provider-cloudflare/.github/workflows/publish-provider-package.yml@refs/tags/$VERSION" \
+  "ghcr.io/devantler-tech/provider-cloudflare:$VERSION"
+```
+
+Cosign prints the package's `docker-manifest-digest` when the signature is right. It stops with an
+error when the package was signed by anything else, also by another release of this provider. To
+install exactly the package you checked, put `@` and that digest after the version in the file you
+downloaded, and apply that file. This checks the package on GHCR, where the file installs it from. It
+does not check the copy on Upbound Marketplace.
 
 ## Configure
 
