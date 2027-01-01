@@ -244,6 +244,11 @@ Build and test with `make` (see [`AGENTS.md`](AGENTS.md) for the layout and the 
 pass). The generated files under `apis/v1alpha1/zz_generated.*` and `package/crds/` come from
 `make generate`; never edit them by hand.
 
+## Maintainer and integration help
+
+[Devantler Tech](https://devantler.tech/about/) maintains this provider. If you need help connecting
+Cloudflare to your other systems, see the [integration service](https://devantler.tech/integrations/).
+
 ## Report a bug
 
 Open an [issue](https://github.com/devantler-tech/provider-cloudflare/issues). Report a security
