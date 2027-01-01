@@ -50,4 +50,4 @@ jobs:
 
       - name: Verify the Marketplace package and its copy
         shell: bash
-        run: bash scripts/verify-marketplace-package.sh "${RUNNER_TEMP}/marketplace-up/up"
+        run: scripts/verify-marketplace-package.sh "${RUNNER_TEMP}/marketplace-up/up"
